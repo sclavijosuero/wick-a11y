@@ -1,5 +1,4 @@
-const { error } = require('console');
-const fs = require('fs-extra');
+const fs = require('node:fs/promises');
 const path = require('path');
 
 
@@ -95,24 +94,18 @@ const addAccessibilityTasks = (on) => {
         generateViolationsReport({ folderPath, fileName, fileBody }) {
             const filePath = path.resolve(folderPath, fileName)
 
-            return new Promise((resolve, reject) => {
-                console.log('filePath2: ' + filePath)
+            console.log('filePath2: ' + filePath)
 
-                fs.writeFile(filePath, fileBody, err => {
-                    // Folder must exist in order to create the report
-                    if (err) {
-                        const msg = `FAILED TO GENERATE ACCESSIBILITY REPORT AT: ${filePath}`
-                        console.error(err);
+            return fs.writeFile(filePath, fileBody).then(() => {
+                const msg = `SUCCESSFULLY GENERATED ACCESSIBILITY REPORT AT: ${filePath}`
+                console.log(msg);
 
-                        resolve(`❌❌❌❌ **${msg}**`) // Inform the user that the report was not generated but do not fail the test
-                        // return reject(err)  // Fail the test
-                    } else {
-                        const msg = `SUCCESSFULLY GENERATED ACCESSIBILITY REPORT AT: ${filePath}`
-                        console.log(msg);
+                return `✔️✔️✔️✔️ **${msg}**` // Inform the user that the report was generated
+            }).catch((err) => {
+                const msg = `FAILED TO GENERATE ACCESSIBILITY REPORT AT: ${filePath}`
+                console.error(err);
 
-                        resolve(`✔️✔️✔️✔️ **${msg}**`) // Inform the user that the report was generated
-                    }
-                })
+                return `❌❌❌❌ **${msg}**` // Inform the user that the report was not generated but do not fail the test
             })
         },
 
@@ -120,14 +113,10 @@ const addAccessibilityTasks = (on) => {
          * Creates a folder if it does not already exist.
          *
          * @param {string} folderPath - The path of the folder to create.
-         * @returns {null} - Always returns null to signal that the given event has been handled.
+         * @returns {Promise<null>} Resolves with null after the folder has been created.
          */
-        createFolderIfNotExist(folderPath) {
-            fs.ensureDir(folderPath, err => {
-                console.log(err) // => null
-            })
-            // If it did not exist, directory has now been created
-
+        async createFolderIfNotExist(folderPath) {
+            await fs.mkdir(folderPath, { recursive: true })
             return null
         },
 
@@ -144,10 +133,8 @@ const addAccessibilityTasks = (on) => {
             const targetDir = path.dirname(targetFilePath);
 
             // First, ensure the target directory exists. Then, copy the file.
-            // This returns the promise chain directly.
-            return fs.ensureDir(targetDir).then(() => {
-                // This returns the promise from fs.copy
-                return fs.copy(originFilePath, targetFilePath);
+            return fs.mkdir(targetDir, { recursive: true }).then(() => {
+                return fs.copyFile(originFilePath, targetFilePath)
             }).then(() => {
                 // This is the success case after the copy completes
                 const successMessage = `SUCCESSFULLY MOVED SCREENSHOT TO: ${targetFilePath}`;
