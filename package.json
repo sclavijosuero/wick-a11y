@@ -34,12 +34,15 @@
   },
   "homepage": "https://github.com/sclavijosuero/wick-a11y#readme",
   "devDependencies": {
-    "cypress": "16.5.0",
-    "eslint": "10.16.0",
-    "eslint-plugin-cypress": "7.2.0",
-    "eslint-plugin-no-only-tests": "3.4.0"
+    "cypress": "^16.5.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-cypress": "^7.2.0",
+    "eslint-plugin-no-only-tests": "^3.4.0"
+  },
+  "peerDependencies": {
+    "cypress": ">=16.0.0"
   },
   "dependencies": {
-    "axe-core": "4.14.1"
+    "axe-core": "^4.14.1"
   }
 }

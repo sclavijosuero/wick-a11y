@@ -45,6 +45,30 @@ const readLatestAccessibilityReport = async ({ folderPath, generatedAfter }) => 
   return pollForReport()
 }
 
+// Counts the accessibility report folders (with an HTML report) created in folderPath after generatedAfter (timestamp in ms)
+const countAccessibilityReports = async ({ folderPath, generatedAfter }) => {
+  const reportFolder = path.resolve(folderPath)
+
+  try {
+    const entries = await fs.readdir(reportFolder, { withFileTypes: true })
+    const reports = await Promise.all(entries
+      .filter((entry) => entry.isDirectory())
+      .map(async (entry) => {
+        try {
+          const stats = await fs.stat(path.join(reportFolder, entry.name, 'Accessibility Report.html'))
+          return stats.mtimeMs >= generatedAfter
+        } catch (error) {
+          if (error.code === 'ENOENT') return false
+          throw error
+        }
+      }))
+    return reports.filter(Boolean).length
+  } catch (error) {
+    if (error.code === 'ENOENT') return 0
+    throw error
+  }
+}
+
 module.exports = defineConfig({
 
   // Both configurations work (env or expose) but env will override expose
@@ -81,7 +105,8 @@ module.exports = defineConfig({
       addAccessibilityTasks(on);
 
       on('task', {
-        readLatestAccessibilityReport
+        readLatestAccessibilityReport,
+        countAccessibilityReports
       })
 
       return config;

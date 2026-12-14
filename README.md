@@ -8,7 +8,7 @@ It provides a detailed list of violations in the Cypress log, visual feedback di
 For a detailed guide on setting up and using this plugin to maximize its benefits, please refer to my articles:
   - ["WICK-A11Y Cypress Plugin: Your Unstoppable Ally for Smashing Accessibility Barriers, Cool as John Wick!"](https://dev.to/sebastianclavijo/wick-a11y-cypress-plugin-your-unstoppable-ally-for-smashing-accessibility-barriers-cool-as-john-wick-280a)
   - ["WICK-A11Y "Chapter" 1.2.1 - Voice Support: The Accessibility Cypress Plugin that Talks More Than John Wick in His Movies"](https://dev.to/sebastianclavijo/wick-a11y-v121-voice-the-accessibility-cypress-plugin-that-talks-more-than-john-wick-in-his-movies-8c8)
-  - [WICK-A11Y 1.4.0: Not Everything Needs to Fail a Test!"](https://dev.to/sebastianclavijo/wick-a11y-140-not-everything-needs-to-fail-a-test-1pe5)
+  - ["WICK-A11Y 1.4.0: Not Everything Needs to Fail a Test!"](https://dev.to/sebastianclavijo/wick-a11y-140-not-everything-needs-to-fail-a-test-1pe5)
 
 Or the videos:
   - ["WICK-A11Y ACCESSIBILITY PLUGIN VIDEO TUTORIAL (English)"](https://www.youtube.com/watch?v=WpdrXU-6xzc)
@@ -66,7 +66,8 @@ Or the videos:
 - [TABLE OF CONTENT](#table-of-content)
 - [INSTALATION](#instalation)
 - [COMPATIBILITY](#compatibility)
-  - [Cypress v15.10.0+ (including Cypress v16)](#cypress-v151000-including-cypress-v16)
+  - [Cypress v16+](#cypress-v16)
+  - [Cypress v15.10.0+ (below v16)](#cypress-v151000-below-v16)
   - [Cypress v14](#cypress-v14)
   - [Cypress v12 and v13](#cypress-v12-and-v13)
 - [MIGRATION FROM v3 TO v4](#migration-from-v3-to-v4)
@@ -103,22 +104,43 @@ Or the videos:
 
 ## INSTALATION
 
-```sh
-npm install wick-a11y --save-dev
-```
+`wick-a11y` declares `cypress` (`>=16.0.0`) as a **peer dependency**: it is a plugin for the Cypress installation that is already in your project, so it does not install its own copy of Cypress. Install it in two steps:
+
+1. Make sure your project has Cypress v16 or later (see [COMPATIBILITY](#compatibility) for the required Node.js versions). If it is not installed yet:
+
+   ```sh
+   npm install cypress --save-dev
+   ```
+
+2. Install wick-a11y:
+
+   ```sh
+   npm install wick-a11y --save-dev
+   ```
+
+If Cypress is missing, npm 7 or later also installs it automatically to satisfy the peer dependency, but it is recommended to add it explicitly to your own `package.json` so you control its version. If your project uses an older Cypress version, npm reports a peer dependency conflict; in that case install the wick-a11y version listed for your Cypress version in [COMPATIBILITY](#compatibility) (for example `npm install wick-a11y@3 --save-dev` for Cypress v15.10+ below v16).
 
 `wick-a11y` includes `axe-core` as a runtime dependency and integrates the required Cypress commands directly. No separate `cypress-axe` installation is required.
 
 
 ## COMPATIBILITY 
 
-### Cypress v15.10.0+ (including Cypress v16)
+### Cypress v16+
 
 - Use wick-a11y *v*4.0.0 or greater
 - Use of `cy.env` and `Cypress.expose` (https://docs.cypress.io/app/references/migration-guide#Migrating-away-from-Cypressenv)
-- Cypress v16 requires Node.js 22, 24, or 26 and later. ESLint 10 additionally requires Node.js 20.19.0+, 22.13.0+, or 24+, so the combined development toolchain requires Node.js 22.13.0+ on the Cypress-supported release lines. ESLint 10 requires flat configuration (`eslint.config.js`) and does not support legacy `.eslintrc` configuration. This project is tested with Node.js 24, Cypress 16.5.0, and axe-core 4.14.1.
+- Cypress v16 requires Node.js 22, 24, or 26 and later. Node.js 20 and 25 are not supported by Cypress v16.
+- This project is tested with Node.js 24, Cypress 16.5.x, and axe-core 4.14.x.
 
 For the v3-to-v4 upgrade steps—including how to handle an existing `cypress-axe` dependency—see [Migration from v3 to v4](#migration-from-v3-to-v4). The required `injectAxe`, `configureAxe`, and `checkA11y` commands are provided by wick-a11y and are backed directly by `axe-core`.
+
+> **Developing wick-a11y itself** (not needed to use the plugin): the repository's linting uses ESLint 10, which requires Node.js 20.19.0+, 22.13.0+, or 24+ and flat configuration (`eslint.config.mjs`); legacy `.eslintrc` configuration is not supported. Combined with Cypress v16, the development toolchain requires Node.js 22.13.0+ on the Cypress-supported release lines.
+
+### Cypress v15.10.0+ (below v16)
+
+- Use wick-a11y *v*3.0.0 or greater (Cypress v16 requires wick-a11y *v*4.0.0 or greater)
+- Use of `cy.env` and `Cypress.expose` (https://docs.cypress.io/app/references/migration-guide#Migrating-away-from-Cypressenv)
+- Cypress v15 requires Node.js 20.1.0+, 22, or 24 and later (Node.js 25 is supported), which is different from the Node.js versions supported by Cypress v16.
 
 ### Cypress v15.0.0 - v15.9.0
 
@@ -142,12 +164,14 @@ For the v3-to-v4 upgrade steps—including how to handle an existing `cypress-ax
 
 ## MIGRATION FROM v3 TO v4
 
-wick-a11y v4 removes its `cypress-axe` peer dependency, includes `axe-core` directly, and registers the `injectAxe`, `configureAxe`, and `checkA11y` Cypress commands itself. The `cy.checkAccessibility()` command and the `accessibility-tasks` setup remain available.
+**wick-a11y v4** removes its `cypress-axe` peer dependency, includes `axe-core` directly, and registers the `injectAxe`, `configureAxe`, and `checkA11y` Cypress commands itself. The `cy.checkAccessibility()` command and the `accessibility-tasks` setup remain available without any change.
 
-1. Upgrade wick-a11y:
+However the **wick-a11y v4** API is backward-compatible with the previous version, so no changes are required in your **test code**.
+
+1. Make sure your project uses Cypress v16 or later (wick-a11y v4 declares it as a peer dependency), then upgrade wick-a11y:
 
    ```sh
-   npm install --save-dev wick-a11y@^4
+   npm install --save-dev cypress@^16 wick-a11y@^4
    ```
 
 2. In your Cypress support file, keep `import 'wick-a11y';`. If `cypress-axe` was installed and imported only to support wick-a11y, remove its import and dependency:
@@ -854,8 +878,16 @@ Thank you for your support!
 
 ### v4.0.0
 
-- Removed the `cypress-axe` peer dependency, added `axe-core` as a runtime dependency, and integrated the `injectAxe`, `configureAxe`, and `checkA11y` commands directly.
-- Updated TypeScript declarations to use axe-core's context and run-option types, narrowed impact arrays to non-null axe impact values, made custom style icons required while allowing optional styles, and declared Cypress chainable return types.
+- Removed the `cypress-axe` peer dependency, added `axe-core` as a runtime dependency, and integrated the `injectAxe`, `configureAxe`, and `checkA11y` commands directly (contribution by [Markus Waldow](https://github.com/mwaldownetgo "Markus Waldow")).
+- Updated TypeScript declarations to use axe-core's context and run-option types, narrowed impact arrays to non-null axe impact values, made custom style icons required while allowing optional styles, and declared Cypress chainable return types (contribution by [Markus Waldow](https://github.com/mwaldownetgo "Markus Waldow")).
+- Declared `cypress` (`>=16.0.0`) as a **peer dependency** of the package. wick-a11y is a plugin that runs inside the project's own Cypress installation, so it must use that single copy instead of installing another one (which a regular dependency would do), and it makes the minimum supported Cypress version explicit, with an npm warning for projects on older versions. A `devDependency` is not suitable for this because npm does not install or check dev dependencies when users install the package. Cypress also remains a `devDependency` of this repository, only so the repository can run its own tests.
+- Switched the `axe-core`, `cypress`, ESLint and related tooling version specifiers to caret ranges (for example `^4.14.1` for `axe-core`) so new compatible releases are picked up, and added the missing flat ESLint configuration (`eslint.config.mjs`).
+- Redesigned the **basic** and **detailed** HTML reports:
+  - Light, dark and system color themes with a theme switch in the report. The choice is remembered in the browser, and text/background pairs in the dark theme meet WCAG AAA contrast (7:1).
+  - Accessibility improvements in the reports themselves: skip link, current-section navigation marking, and forced-colors (high contrast) mode support.
+  - Print styles that use the light theme and hide the interactive controls.
+- When a check finds **no violations**, no report is generated (for any `generateReport` setting). Only the summary totals (all zero) are logged to the Cypress log and the terminal.
+- API is backward-compatible with the previous version (no changes required in your test code).
 - This is a major release because removing the dependency changes the package integration requirements.
 
 
@@ -978,15 +1010,23 @@ Thank you for your support!
 
 - [**digitala11y.com** — Open Source Accessibility Testing Tools Roundup](https://www.digitala11y.com/open-source-accessibility-tools/ "digitala11y.com — Open Source Accessibility Testing Tools Roundup")
 
+***
+
+- [**Vitaly Skadorva**](https://www.linkedin.com/in/vitalyskadorva/ "Vitaly Skadorva") — Book (Chapter 9): [Ultimate Web Automation Testing with Cypress (Second Edition): Master End-to-End, Component, API, Accessibility, Visual, AI-Assisted Testing, CI/CD, and Cypress Cloud](https://www.amazon.com/s?k=9788169646925&i=stripbooks&linkCode=qs "Ultimate Web Automation Testing with Cypress (Second Edition): Master End-to-End, Component, API, Accessibility, Visual, AI-Assisted Testing, CI/CD, and Cypress Cloud")
+
+***
+
 - [**Joan Esquivel Montero**](https://www.linkedin.com/in/joanesquivel/ "Joan Esquivel Montero") — Video: [Cypress Accessibility Testing powered by WICK-A11Y](https://www.youtube.com/watch?v=LVxyJMW6EJw "Cypress Accessibility Testing powered by WICK-A11Y"), and [Spanish version](https://www.youtube.com/watch?v=96Sz2QCXE7I "Spanish version")
 
 - [**Ioan Solderea**](https://www.linkedin.com/in/%F0%9F%95%B5ioan-s-b0928516/ "Ioan Solderea") — Video: [European Accessibility Act 2025: Compliance Deadline Nears – How Cypress.io Can Save Your Business](https://www.youtube.com/watch?v=joP3TNdLjF8 "European Accessibility Act 2025: Compliance Deadline Nears – How Cypress.io Can Save Your Business")
 
+- [**Gleb Bahmutov**](https://www.linkedin.com/in/bahmutov/ "Gleb Bahmutov") — Video: [Check Page Accessibility Using wick-a11y Plugin](https://www.youtube.com/watch?v=G1tpXv0hv0s "Check Page Accessibility Using wick-a11y Plugin")
+
 - [**Ioan Solderea**](https://www.linkedin.com/in/%F0%9F%95%B5ioan-s-b0928516/ "Ioan Solderea") — Video: [Wick A11y – Cypress Plugin for Automated Accessibility Checks](https://www.youtube.com/watch?v=joP3TNdLjF8 "Wick A11y – Cypress Plugin for Automated Accessibility Checks")
 
-- [**Gleb Bahmutov**](https://www.linkedin.com/in/bahmutov/ "Gleb Bahmutov") — Cypress Tips Newsletter: [Sept 2024 - WICK-A11Y plugin with voice support](https://cypresstips.substack.com/i/149058474/wick-ay-plugin-with-voice-support "Sept 2024 - WICK-A11Y plugin with voice support"), and [Dec 2024 - Sebastian Clavijo's WICK-A11Y](https://cypresstips.substack.com/i/153579922/sebastian-clavijo-suero "[Dec 2024 - Sebastian Clavijo's WICK-A11Y") 
+***
 
-- [**Gleb Bahmutov**](https://www.linkedin.com/in/bahmutov/ "Gleb Bahmutov") — Video: [Check Page Accessibility Using wick-a11y Plugin](https://www.youtube.com/watch?v=G1tpXv0hv0s "Check Page Accessibility Using wick-a11y Plugin")
+- [**Gleb Bahmutov**](https://www.linkedin.com/in/bahmutov/ "Gleb Bahmutov") — Cypress Tips Newsletter: [Sept 2024 - WICK-A11Y plugin with voice support](https://cypresstips.substack.com/i/149058474/wick-ay-plugin-with-voice-support "Sept 2024 - WICK-A11Y plugin with voice support"), and [Dec 2024 - Sebastian Clavijo's WICK-A11Y](https://cypresstips.substack.com/i/153579922/sebastian-clavijo-suero "[Dec 2024 - Sebastian Clavijo's WICK-A11Y") 
 
 - [**Dawid Dylowicz**](https://www.linkedin.com/in/dawid-dylowicz/ "Dawid Dylowicz") — Newsletter: [Software Testing Weekly Issue 235](https://softwaretestingweekly.com/issues/235 "Software Testing Weekly Issue 235 ")
 
@@ -994,5 +1034,6 @@ Thank you for your support!
 
 - [**James Wadley**](https://www.linkedin.com/in/w4dd325/ "James Wadley") — Blog: [Let's talk about wick-a11y…](https://dev.to/w4dd325/lets-talk-about-wick-a11y-1afa "Let's talk about wick-a11y…")
 
-- and many more...
+- [**Vitaly Skadorva**](https://www.linkedin.com/in/vitalyskadorva/ "Vitaly Skadorva") — Blog: [Accessible web testing with Cypress and wick-a11y](https://dev.to/vitalyskadorva/accessible-web-testing-with-cypress-and-wick-a11y-2ppb "Accessible web testing with Cypress and wick-a11y")
 
+- and [**many more...**](https://sclavijosuero.github.io/#plugin-feature-wick-a11y "many more...")

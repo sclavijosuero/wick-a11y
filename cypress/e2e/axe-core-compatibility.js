@@ -18,11 +18,23 @@ const setAccessibilityTestPage = () => {
 }
 
 describe('axe-core and Cypress compatibility', () => {
+    // Folder where this spec generates its accessibility reports (keeps them apart from the reports of the other specs)
+    const reportFolder = 'cypress/accessibility/axe-core-compatibility'
+
+    before(() => {
+        Cypress.config('accessibilityFolder', reportFolder)
+    })
+
     it('injects the installed axe-core version', () => {
         setAccessibilityTestPage()
 
         cy.injectAxe()
-        cy.window().its('axe.version').should('equal', '4.14.1')
+        // Equivalent to the ^4.14.1 range: same major (4) and version >= 4.14.1
+        cy.window().its('axe.version').should((version) => {
+            const [major, minor, patch] = version.split('.').map(Number)
+            expect(major, 'axe-core major version').to.equal(4)
+            expect([minor, patch], `axe-core ${version} >= 4.14.1`).to.satisfy(([mi, pa]) => mi > 14 || (mi === 14 && pa >= 1))
+        })
     })
 
     it('filters by rule and context', () => {
@@ -76,11 +88,9 @@ describe('axe-core and Cypress compatibility', () => {
 
     it('generates a basic HTML report', () => {
         const reportTitle = 'generates a basic HTML report'
-        const reportFolder = 'cypress/accessibility/axe-core-compatibility'
         const generatedAfter = Date.now()
 
         setAccessibilityTestPage()
-        Cypress.config('accessibilityFolder', reportFolder)
         cy.checkAccessibility(null, {
             generateReport: 'basic',
             includedImpacts: [],
@@ -91,5 +101,47 @@ describe('axe-core and Cypress compatibility', () => {
         cy.task('readLatestAccessibilityReport', { folderPath: reportFolder, generatedAfter })
             .should('include', '<!DOCTYPE html>')
             .and('include', reportTitle)
+    })
+
+    // Cypress.log is replaced in the tests below to capture the logged entries, so always restore it after each test
+    let originalCypressLog
+    afterEach(() => {
+        if (originalCypressLog) Cypress.log = originalCypressLog
+    })
+
+    // With no violations no report is generated (whatever the generateReport value is), only the summary totals are logged
+    const reportSettings = ['basic', 'detailed', true, false]
+    reportSettings.forEach((generateReport) => {
+        it(`logs only the summary totals and generates no report when no violations are found (generateReport: ${generateReport})`, () => {
+            const generatedAfter = Date.now()
+
+            setAccessibilityTestPage()
+            // Fix the page so it has no violations
+            cy.document().then((doc) => {
+                doc.querySelectorAll('img').forEach((img) => img.setAttribute('alt', 'Decorative pixel'))
+            })
+
+            // Capture the Cypress.log calls (cy.spy(Cypress, 'log') would recurse, as Cypress logs its own commands with it)
+            const loggedEntries = []
+            originalCypressLog = Cypress.log
+            Cypress.log = (options) => {
+                if (options) loggedEntries.push(options)
+                return originalCypressLog.call(Cypress, options)
+            }
+
+            cy.checkAccessibility(null, {
+                generateReport,
+                includedImpacts: ['critical'],
+                runOnly: { type: 'rule', values: ['image-alt'] }
+            })
+
+            // Summary total logged with zero violations, and no violation details logged
+            cy.then(() => {
+                expect(loggedEntries.some(({ name, message }) => name?.includes('CRITICAL VIOLATIONS') && message === '0'), 'zero critical violations total logged').to.be.true
+                expect(loggedEntries.some(({ name }) => name?.includes('Fixme')), 'no violation details logged').to.be.false
+            })
+
+            cy.task('countAccessibilityReports', { folderPath: reportFolder, generatedAfter }).should('equal', 0)
+        })
     })
 })
