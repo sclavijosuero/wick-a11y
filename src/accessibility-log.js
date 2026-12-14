@@ -593,13 +593,13 @@ Cypress.on('test:before:run', (_testAttr, _test) => {
  */
 Cypress.on('test:after:run', (testAttr, test) => {
     if (mustEnableVoice()) {
-        const lastTest = test.order === Cypress.$('.test', window.top?.document).length
+        const lastTest = test.order === Cypress.$('.test', accessibilityVoice.getReporterDocument()).length
         if (lastTest) {
             // Last test in the suite
 
             if (specResults) {
                 // Figure out number of pending tests (last piece missing) and complete the total count
-                const pendingTests = Cypress.$('.runnable-pending', window.top?.document).length
+                const pendingTests = Cypress.$('.runnable-pending', accessibilityVoice.getReporterDocument()).length
                 specResults.specSummary.pending = pendingTests
                 specResults.specSummary.tests += pendingTests
 
