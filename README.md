@@ -18,7 +18,7 @@ Or the videos:
 
 ## MAIN FEATURES
 
-- **Comprehensive Accessibility Analysis**: Leverages axe-core® directly for thorough accessibility checks. Axe-core® <https://github.com/dequelabs/axe-core> is a trademark of Deque Systems, Inc. <https://www.deque.com/> in the US and other countries.
+- **Comprehensive Accessibility Analysis**: Leverages axe-core® **directly** for thorough accessibility checks. Axe-core® <https://github.com/dequelabs/axe-core> is a trademark of Deque Systems, Inc. <https://www.deque.com/> in the US and other countries.
   
 - **Cypress Command**: Use the custom command `cy.checkAccessibility()` to run checks smoothly.
 
@@ -47,16 +47,19 @@ Or the videos:
   - Two types of reports: **_(NEW in v2.5.0)_**
     - **Detailed** - Stylish card layout with an **enhanced screenshot** view featuring **interactive elements** for each accessibility issue, enabling improved visualization and exploration (the HTML includes embedded JavaScript code). **_(NEW in v2.4.0)_**
     - **Basic** - Compact and minimalistic layout, with screenshots without interactive elements (smaller file size, only HTML5 and CSS3 code). **_(NEW in v2.5.0)_**
+  - **Dark mode**, designed to reduce eye strain and optimize contrast for low-light environments. **_(NEW in v4.0.0)_**.
 
 - **Terminal Reports**: Generates terminal reports in a clear tabular format, including details of each violation and guidance on how to fix them.
 
 - **Voice Support**: Provides audible information for accessibility issues at the suite level, test level, violation type level, and DOM element level, helping users identify issues through voice feedback.
 
-- **Cypress v15.10+ Support**: Fully supported in Cypress v15.10.0 and Cypress v16 **_(updated for Cypress v16)_**.
+- **Cypress v16.x+ Support**: Fully supported in Cypress v16 **_(NEW in v4.0.0)_**.
 
 > ✔️ **Before launching the accessibility analysis, ensure what you want to analyze is fully rendered on the page.**
 > 
 > ✔️ **The plugin analyzes DOM elements that are visible in the browser viewport as per the axe-core® plugin (it will not include hidden elements).**
+
+> ⚠️ **IMPORTANT: Starting in the new version of `wick-a11y` (v4.0.0), it no longer relies on `cypress-axe`, but instead integrates directly with `axe-core`. This ensures that future major releases of Cypress are no longer dependent on the maintenance of the `cypress-axe plugin.**
 
 ---
 
@@ -827,7 +830,7 @@ It provides the same essential data -violation summaries, issue details, and fix
 
 Ideal for CI/CD pipelines or environments where interactivity is not required.
 
-**_HTML Report Basic Desktop_**
+**_HTML Report Basic Desktop (in dark mode)_**
 
 ![HTML Report Basic Desktop](/images/html-report-basic.png)
 
