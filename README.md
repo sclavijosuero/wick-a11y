@@ -98,6 +98,7 @@ Or the videos:
       - [Detailed Report (Default)](#detailed-report-default)
       - [Basic Report](#basic-report)
   - [Terminal Report](#terminal-report)
+  - [JSON Report (Machine-Readable)](#json-report-machine-readable)
 - [KNOWN LIMITATIONS](#known-limitations)
 - [LICENSE](#license)
 - [CONTRIBUTING](#contributing)
@@ -260,6 +261,8 @@ Acepted values:
 
 This can be overridden by using the `generateReport` option when calling the `checkAccessibility()` command.
 
+👉 To also get a **machine-readable JSON report** (for CI integrations like GitHub Job Summaries, PR comments or dashboards), set the Cypress environment variable `generateJsonReport` to `true`, or pass the `generateJsonReport: true` option to `checkAccessibility()`. See [JSON Report (Machine-Readable)](#json-report-machine-readable).
+
 
 5. 👉 By default, the voice feature is disabled. To enable it, set the exposed Cypress environment variable **`enableAccessibilityVoice`** to **`true`**. This will only take effect when you execute tests in the Cypress runner (`npx cypress open`).
 
@@ -349,6 +352,10 @@ Cypress custom command to check the accessibility of a given context using axe-c
     The v4 TypeScript declaration accepts `boolean | 'false' | 'none' | 'basic' | 'detailed'`. At runtime, the string `'true'` is also normalized to `'detailed'`, but it is not included in the declared type; prefer `true` in TypeScript.
 
     **⚠️ IMPORTANT**: If the `checkAccessibility()` command includes the **`generateReport` option**, it will override the value of the **`generateReport` environment variable**.
+
+  - **`generateJsonReport`**: (optional) *From WICK-A11Y* - Record the result of the check (also when no violations are found) in the aggregated machine-readable report **`accessibility-results.json`** in the accessibility folder. Independent of `generateReport`, so you can have both HTML and JSON reports.
+
+    Default: `false`. Can also be set with the `generateJsonReport` environment variable (regular or exposed); the command option takes precedence.
 
   - **`includedImpacts`**: (optional) *From wick-a11y* - Impact levels that fail the test. The v4 TypeScript declaration accepts only `'critical'`, `'serious'`, `'moderate'`, and `'minor'` (axe-core's nullable impact type is narrowed to exclude `null`).
   
@@ -841,6 +848,103 @@ A tabular report containing all accessibility violation details will be generate
 
 ![Terminal Report](/images/termnal-report.png)
 
+### JSON Report (Machine-Readable)
+
+For CI/CD integrations (GitHub Job Summaries, PR comments, custom dashboards, quality gates), wick-a11y can write all accessibility results of a Cypress run to a single JSON file: **`<accessibilityFolder>/accessibility-results.json`** (by default `cypress/accessibility/accessibility-results.json`).
+
+Enable it for the whole run with an environment variable:
+
+```shell
+npx cypress run --env generateJsonReport=true
+```
+
+or per check:
+
+```javascript
+cy.checkAccessibility(null, { generateJsonReport: true })
+```
+
+How it works:
+
+- Every check with the option enabled is recorded, **including checks without violations**, so passing pages can be counted too.
+- Failing checks are recorded before the test fails.
+- The file is rewritten (atomically) after each check, so it is up to date even if the run is interrupted. The first check of a `cypress run` replaces the file from a previous run.
+- With test retries, only the results of the last attempt of each test are kept.
+- It is independent of `generateReport`: when an HTML report is generated for a check, its path is included in `htmlReport`, so you can link to it from CI artifacts.
+- When running Cypress in parallel on several machines, each machine writes its own file. Merge them (for example, concatenate the `specs` arrays) in a later CI step.
+
+Structure (TypeScript users can import the `AccessibilityJsonReport` type from `wick-a11y`):
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-17T11:10:05.764Z",
+  "tool": { "name": "wick-a11y", "version": "4.0.0", "axeCoreVersion": "4.14.1" },
+  "summary": {
+    "specs": 1, "tests": 2, "checks": 3,
+    "checksPassed": 1, "checksWithWarnings": 1, "checksFailed": 1,
+    "violations": { "critical": 1, "serious": 0, "moderate": 0, "minor": 0, "total": 1 },
+    "warnings":   { "critical": 1, "serious": 0, "moderate": 0, "minor": 0, "total": 1 }
+  },
+  "specs": [{
+    "spec": "cypress/e2e/home.cy.js",
+    "tests": [{
+      "title": "home page is accessible",
+      "titlePath": ["Home", "home page is accessible"],
+      "attempt": 1,
+      "status": "failed",                  // 'passed' | 'warning' | 'failed'
+      "checks": [{
+        "status": "failed",                // 'failed': includedImpacts found; 'warning': only onlyWarnImpacts found
+        "url": "https://example.com/",
+        "timestamp": "2026-12-17T11:10:05.445Z",
+        "context": null,                   // null = whole document
+        "options": { "includedImpacts": ["critical", "serious"], "onlyWarnImpacts": [], "runOnly": ["wcag2a", "wcag2aa"] },
+        "summary": { "violations": { "critical": 1, "...": 0, "total": 1 }, "warnings": { "...": 0, "total": 0 } },
+        "htmlReport": "cypress/accessibility/Accessibility Report --- home.cy.js --- .../Accessibility Report.html",
+        "violations": [{
+          "id": "image-alt",
+          "impact": "critical",
+          "type": "violation",             // 'violation' (fails the test) | 'warning'
+          "description": "Ensure <img> elements have alternative text or a role of none or presentation",
+          "help": "Images must have alternative text",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/image-alt?application=axeAPI",
+          "tags": ["cat.text-alternatives", "wcag2a", "wcag111"],
+          "nodes": [{ "target": ["#logo"], "html": "<img id=\"logo\" src=\"logo.png\">", "failureSummary": "Fix any of the following: ..." }]
+        }]
+      }]
+    }]
+  }]
+}
+```
+
+The counts in `summary` are numbers of violated **rules** (as in the HTML reports); each violation lists its affected elements in `nodes`.
+
+Example: GitHub Actions Job Summary.
+
+```yaml
+- name: Cypress accessibility tests
+  run: npx cypress run --env generateJsonReport=true
+
+- name: Accessibility summary
+  if: always()
+  run: |
+    node -e '
+      const fs = require("fs")
+      const file = "cypress/accessibility/accessibility-results.json"
+      if (!fs.existsSync(file)) process.exit(0)
+      const { summary, specs } = JSON.parse(fs.readFileSync(file, "utf8"))
+      const rows = specs.flatMap(({ spec, tests }) => tests.flatMap(({ title, checks }) =>
+        checks.flatMap(({ violations }) => violations.map((v) =>
+          `| ${spec} | ${title} | ${v.impact} | ${v.type} | [${v.id}](${v.helpUrl}) | ${v.nodes.length} |`))))
+      const md = [
+        "## Accessibility results",
+        `Checks: ${summary.checks} (passed ${summary.checksPassed}, warnings ${summary.checksWithWarnings}, failed ${summary.checksFailed})`,
+        "", "| Spec | Test | Impact | Type | Rule | Elements |", "|---|---|---|---|---|---|", ...rows
+      ].join("\n")
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + "\n")
+    '
+```
+
 ## KNOWN LIMITATIONS
 
 - Only allows running one accessibility analysis with the command `cy.checkAccessibility()` per test.
@@ -878,6 +982,10 @@ Thank you for your support!
 
 ## CHANGELOG
 
+
+### Unreleased
+
+- Added an opt-in **machine-readable JSON report** (`generateJsonReport` option or environment variable). All checks of a run, including the ones without violations, are aggregated in `<accessibilityFolder>/accessibility-results.json` with run totals and per spec, test and check details, for CI integrations like GitHub Job Summaries, PR comments or dashboards. TypeScript types for the report (`AccessibilityJsonReport`) are exported. Resolves feature request [#35](https://github.com/sclavijosuero/wick-a11y/issues/35) (contribution by [Markus Waldow](https://github.com/mwaldownetgo "Markus Waldow")).
 
 ### v4.0.0
 

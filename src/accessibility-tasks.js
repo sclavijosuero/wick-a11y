@@ -1,6 +1,86 @@
 const fs = require('node:fs/promises');
 const path = require('path');
 
+const JSON_REPORT_SCHEMA_VERSION = 1
+const IMPACTS = ['critical', 'serious', 'moderate', 'minor']
+
+const readPackageVersion = (packageName) => {
+    try {
+        return require(`${packageName}/package.json`).version
+    } catch {
+        return null
+    }
+}
+
+const emptyImpactCounts = () => Object.fromEntries([...IMPACTS, 'total'].map((key) => [key, 0]))
+
+const addImpactCounts = (target, source = {}) => {
+    Object.keys(target).forEach((key) => { target[key] += source[key] || 0 })
+}
+
+/**
+ * Builds the aggregated JSON report (summary + details) from the in-memory results of a report file.
+ *
+ * @param {Map<string, Map<string, Object>>} specs - Map of spec -> (map of test key -> test results).
+ * @returns {Object} The JSON report.
+ */
+const buildJsonReport = (specs) => {
+    const summary = {
+        specs: 0,
+        tests: 0,
+        checks: 0,
+        checksPassed: 0,
+        checksWithWarnings: 0,
+        checksFailed: 0,
+        violations: emptyImpactCounts(),
+        warnings: emptyImpactCounts()
+    }
+
+    const specsArray = [...specs.entries()].map(([spec, tests]) => {
+        const testsArray = [...tests.values()]
+        summary.specs++
+        summary.tests += testsArray.length
+
+        testsArray.forEach((test) => {
+            test.status = test.checks.some((check) => check.status === 'failed') ? 'failed'
+                : test.checks.some((check) => check.status === 'warning') ? 'warning' : 'passed'
+
+            test.checks.forEach((check) => {
+                summary.checks++
+                if (check.status === 'failed') summary.checksFailed++
+                else if (check.status === 'warning') summary.checksWithWarnings++
+                else summary.checksPassed++
+                addImpactCounts(summary.violations, check.summary && check.summary.violations)
+                addImpactCounts(summary.warnings, check.summary && check.summary.warnings)
+            })
+        })
+
+        return { spec, tests: testsArray }
+    })
+
+    return {
+        schemaVersion: JSON_REPORT_SCHEMA_VERSION,
+        generatedAt: new Date().toISOString(),
+        tool: {
+            name: 'wick-a11y',
+            version: require('../package.json').version,
+            axeCoreVersion: readPackageVersion('axe-core')
+        },
+        summary,
+        specs: specsArray
+    }
+}
+
+/**
+ * Writes a file atomically (write to a temporary file and rename it), so readers never see a partially written report.
+ */
+const writeFileAtomic = async (filePath, content) => {
+    await fs.mkdir(path.dirname(filePath), { recursive: true })
+    const tempFilePath = `${filePath}.${process.pid}.tmp`
+    await fs.writeFile(tempFilePath, content)
+    await fs.rename(tempFilePath, filePath)
+}
+
 
 //*******************************************************************************
 // CYPRESS TASKS
@@ -24,6 +104,10 @@ const addAccessibilityTasks = (on) => {
     }
 
     let specResults = newSpecResults() 
+
+    // Results of the JSON report: Map of absolute file path -> Map of spec -> Map of test key -> test results.
+    // Kept in memory for the whole Cypress run (the node process lives across specs), and rewritten after every check.
+    const jsonReports = new Map()
     
     on('task', {
         /**
@@ -107,6 +191,43 @@ const addAccessibilityTasks = (on) => {
 
                 return `❌❌❌❌ **${msg}**` // Inform the user that the report was not generated but do not fail the test
             })
+        },
+
+        /**
+         * Saves the result of one accessibility check and rewrites the aggregated JSON report.
+         *
+         * @param {Object} options
+         * @param {string} options.filePath - Path of the JSON report file.
+         * @param {string} options.spec - Relative path of the spec.
+         * @param {string[]} options.titlePath - Title path of the test (suites + test title).
+         * @param {number} options.attempt - Test attempt number (1 = first attempt).
+         * @param {number} options.checkIndex - Index of the check within the test attempt (0 resets previous results of the test).
+         * @param {Object} options.check - The check result.
+         * @returns {Promise<null>}
+         */
+        async saveJsonCheckResult({ filePath, spec, titlePath, attempt, checkIndex, check }) {
+            const resolvedPath = path.resolve(filePath)
+
+            if (!jsonReports.has(resolvedPath)) jsonReports.set(resolvedPath, new Map())
+            const specs = jsonReports.get(resolvedPath)
+
+            if (!specs.has(spec)) specs.set(spec, new Map())
+            const tests = specs.get(spec)
+
+            const testKey = JSON.stringify(titlePath)
+            // The first check of a test attempt replaces any previous results of the same test (retries, or re-runs in open mode)
+            if (checkIndex === 0 || !tests.has(testKey)) {
+                tests.set(testKey, { title: titlePath[titlePath.length - 1], titlePath, attempt, status: 'passed', checks: [] })
+            }
+            tests.get(testKey).checks.push(check)
+
+            try {
+                await writeFileAtomic(resolvedPath, JSON.stringify(buildJsonReport(specs), null, 2))
+            } catch (err) {
+                // Do not fail the test because the report could not be written
+                console.error(`FAILED TO GENERATE ACCESSIBILITY JSON REPORT AT: ${resolvedPath}`, err)
+            }
+            return null
         },
 
         /**

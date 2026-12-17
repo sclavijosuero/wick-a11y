@@ -103,6 +103,99 @@ describe('axe-core and Cypress compatibility', () => {
             .and('include', reportTitle)
     })
 
+    describe('JSON report', () => {
+        const jsonReportPath = `${reportFolder}/accessibility-results.json`
+
+        const findTest = (report, title) => {
+            const spec = report.specs.find(({ spec }) => spec === Cypress.spec.relative)
+            return spec && spec.tests.find((test) => test.title === title)
+        }
+
+        it('records warning and passing checks with their details', () => {
+            setAccessibilityTestPage()
+            cy.checkAccessibility('#included-scope', {
+                generateReport: 'basic',
+                generateJsonReport: true,
+                includedImpacts: [],
+                onlyWarnImpacts: ['critical'],
+                // Tags array: the HTML reports do not support the object form of runOnly
+                runOnly: ['wcag2a']
+            })
+
+            // Fix the page so the second check passes
+            cy.document().then((doc) => {
+                doc.querySelectorAll('img').forEach((img) => img.setAttribute('alt', 'Decorative pixel'))
+            })
+            cy.checkAccessibility(null, {
+                generateJsonReport: true,
+                includedImpacts: ['critical'],
+                runOnly: { type: 'rule', values: ['image-alt'] }
+            })
+
+            cy.readFile(jsonReportPath).then((report) => {
+                expect(report.schemaVersion).to.equal(1)
+                expect(report.tool.name).to.equal('wick-a11y')
+
+                const test = findTest(report, 'records warning and passing checks with their details')
+                expect(test, 'test recorded').to.exist
+                expect(test.status).to.equal('warning')
+                expect(test.checks.map(({ status }) => status)).to.deep.equal(['warning', 'passed'])
+
+                const [warningCheck, passedCheck] = test.checks
+                expect(warningCheck.context).to.equal('#included-scope')
+                expect(warningCheck.summary.warnings).to.deep.equal({ critical: 1, serious: 0, moderate: 0, minor: 0, total: 1 })
+                expect(warningCheck.summary.violations.total).to.equal(0)
+                expect(warningCheck.htmlReport).to.include('Accessibility Report.html')
+                expect(warningCheck.violations).to.have.length(1)
+                expect(warningCheck.violations[0]).to.include({ id: 'image-alt', impact: 'critical', type: 'warning' })
+                expect(warningCheck.violations[0].nodes[0].target.join(' ')).to.include('included-image')
+
+                expect(passedCheck.context).to.equal(null)
+                expect(passedCheck.htmlReport).to.equal(null)
+                expect(passedCheck.violations).to.deep.equal([])
+            })
+        })
+
+        it('records failing checks before the test fails', () => {
+            setAccessibilityTestPage()
+            cy.on('fail', (error) => {
+                expect(error.message).to.include('1 accessibility violation was detected')
+                return false
+            })
+
+            cy.checkAccessibility(null, {
+                generateReport: false,
+                generateJsonReport: true,
+                includedImpacts: ['critical'],
+                runOnly: { type: 'rule', values: ['image-alt'] }
+            })
+        })
+
+        it('contains the failing check recorded by the previous test', () => {
+            cy.readFile(jsonReportPath).then((report) => {
+                const test = findTest(report, 'records failing checks before the test fails')
+                expect(test, 'failing test recorded').to.exist
+                expect(test.status).to.equal('failed')
+                expect(test.checks).to.have.length(1)
+                expect(test.checks[0].summary.violations).to.deep.equal({ critical: 1, serious: 0, moderate: 0, minor: 0, total: 1 })
+                expect(test.checks[0].violations[0]).to.include({ id: 'image-alt', type: 'violation' })
+                expect(report.summary.checksFailed).to.be.at.least(1)
+            })
+        })
+
+        it('does not record checks when generateJsonReport is not enabled', () => {
+            setAccessibilityTestPage()
+            cy.document().then((doc) => {
+                doc.querySelectorAll('img').forEach((img) => img.setAttribute('alt', 'Decorative pixel'))
+            })
+            cy.checkAccessibility(null, { generateReport: false, runOnly: { type: 'rule', values: ['image-alt'] } })
+
+            cy.readFile(jsonReportPath).then((report) => {
+                expect(findTest(report, 'does not record checks when generateJsonReport is not enabled')).to.be.undefined
+            })
+        })
+    })
+
     // Cypress.log is replaced in the tests below to capture the logged entries, so always restore it after each test
     let originalCypressLog
     afterEach(() => {
