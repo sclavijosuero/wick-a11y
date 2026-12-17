@@ -2,7 +2,8 @@
 import {
     help,
     escapeHTML,
-    getHumanReadableFormat
+    getHumanReadableFormat,
+    describeRunOnly
 } from '../cypress/support/utils'
 
 
@@ -828,6 +829,7 @@ const icons = {
  */
 const buildDetailedHtmlReportBody = (reportInfo, options) => {
     const { testResults, violations, accessibilityContext, accessibilityOptions, impactStyling, impactPriority } = reportInfo
+    const runOnly = describeRunOnly(accessibilityOptions.runOnly)
     const { testSpec, testName, url, reportGeneratedOn, issuesScreenshotFilePath, overlayData = [] } = options
 
     // Impacts that were part of the analysis (the others are reported as 'n/a')
@@ -934,9 +936,9 @@ const buildDetailedHtmlReportBody = (reportInfo, options) => {
                                 <dd class="config__value">${getHumanReadableFormat(accessibilityContext)}</dd>
                             </div>
                             <div class="config__item">
-                                <dt class="config__term">Tags</dt>
-                                <dd class="config__help">${help.runOnly}</dd>
-                                <dd class="config__value">${escapeHTML(accessibilityOptions.runOnly.join(', '))}</dd>
+                                <dt class="config__term">${runOnly.label}</dt>
+                                <dd class="config__help">${runOnly.isRules ? help.runOnlyRules : help.runOnly}</dd>
+                                <dd class="config__value">${escapeHTML(runOnly.value)}</dd>
                             </div>
                             ${accessibilityOptions.rules ? `
                             <div class="config__item">

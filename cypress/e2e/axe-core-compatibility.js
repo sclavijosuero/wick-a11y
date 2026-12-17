@@ -1,6 +1,7 @@
 /// <reference types="cypress" />
 
 import "../../src/accessibility-commands.js";
+import { describeRunOnly } from "../support/utils";
 
 const setAccessibilityTestPage = () => {
     cy.document().then((doc) => {
@@ -101,6 +102,45 @@ describe('axe-core and Cypress compatibility', () => {
         cy.task('readLatestAccessibilityReport', { folderPath: reportFolder, generatedAfter })
             .should('include', '<!DOCTYPE html>')
             .and('include', reportTitle)
+    })
+
+    // axe-core accepts runOnly as a tag string, an array of tags, or an object with type and values
+    describe('runOnly forms in HTML reports', () => {
+        it('describes every runOnly form accepted by axe-core', () => {
+            expect(describeRunOnly(['wcag2a', 'wcag2aa'])).to.deep.equal({ isRules: false, label: 'Tags', value: 'wcag2a, wcag2aa' })
+            expect(describeRunOnly('wcag2a')).to.deep.equal({ isRules: false, label: 'Tags', value: 'wcag2a' })
+            expect(describeRunOnly({ type: 'tag', values: ['wcag2a'] })).to.deep.equal({ isRules: false, label: 'Tags', value: 'wcag2a' })
+            expect(describeRunOnly({ type: 'tags', values: 'wcag2a' })).to.deep.equal({ isRules: false, label: 'Tags', value: 'wcag2a' })
+            expect(describeRunOnly({ type: 'rule', values: ['image-alt', 'label'] })).to.deep.equal({ isRules: true, label: 'Run Only Rules', value: 'image-alt, label' })
+            expect(describeRunOnly({ type: 'rules', values: 'image-alt' })).to.deep.equal({ isRules: true, label: 'Run Only Rules', value: 'image-alt' })
+            expect(describeRunOnly(undefined)).to.deep.equal({ isRules: false, label: 'Tags', value: '(All rules)' })
+        })
+
+        const cases = [
+            { generateReport: 'basic', runOnly: { type: 'rule', values: ['image-alt'] }, label: 'Run Only Rules', value: 'image-alt' },
+            { generateReport: 'detailed', runOnly: { type: 'rule', values: ['image-alt'] }, label: 'Run Only Rules', value: 'image-alt' },
+            { generateReport: 'basic', runOnly: { type: 'tag', values: ['wcag2a'] }, label: 'Tags', value: 'wcag2a' },
+            { generateReport: 'detailed', runOnly: 'wcag2a', label: 'Tags', value: 'wcag2a' }
+        ]
+        cases.forEach(({ generateReport, runOnly, label, value }) => {
+            it(`generates a ${generateReport} HTML report with runOnly ${JSON.stringify(runOnly)}`, () => {
+                const generatedAfter = Date.now()
+
+                setAccessibilityTestPage()
+                cy.checkAccessibility(null, {
+                    generateReport,
+                    includedImpacts: [],
+                    onlyWarnImpacts: ['critical'],
+                    runOnly
+                })
+
+                cy.task('readLatestAccessibilityReport', { folderPath: reportFolder, generatedAfter }).then((html) => {
+                    expect(html).to.include('<!DOCTYPE html>')
+                    expect(html).to.match(new RegExp(`<dt[^>]*>${label}</dt>`))
+                    expect(html).to.match(new RegExp(`<dd[^>]*>${value}</dd>`))
+                })
+            })
+        })
     })
 
     // Cypress.log is replaced in the tests below to capture the logged entries, so always restore it after each test

@@ -1,6 +1,7 @@
 import { 
     escapeHTML,
-    getHumanReadableFormat
+    getHumanReadableFormat,
+    describeRunOnly
 } from '../cypress/support/utils'
 
 // Dark theme tokens (all text/background pairs verified for WCAG AAA contrast, 7:1)
@@ -63,6 +64,7 @@ paint();})();`
  */
 const buildBasicHtmlReportBody = (reportInfo, options) => {
     const { testResults, violations, accessibilityContext, accessibilityOptions, impactStyling, impactPriority } = reportInfo
+    const runOnly = describeRunOnly(accessibilityOptions.runOnly)
     const { testSpec, testName, url, reportGeneratedOn, issuesScreenshotFilePath } = options
 
     // Sort violations by severity (critical first, then serious, moderate, minor)
@@ -204,8 +206,8 @@ body{padding:0}
 <dd>${getHumanReadableFormat(accessibilityContext)}</dd>
 </div>
 <div>
-<dt>Tags</dt>
-<dd>${accessibilityOptions.runOnly.join(', ')}</dd>
+<dt>${runOnly.label}</dt>
+<dd>${escapeHTML(runOnly.value)}</dd>
 </div>
 ${accessibilityOptions.rules ? `<div><dt>Rules</dt><dd>${getHumanReadableFormat(accessibilityOptions.rules)}</dd></div>` : ''}
 </div>

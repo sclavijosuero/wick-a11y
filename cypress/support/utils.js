@@ -23,6 +23,7 @@
 const help = {
     context: 'Context defines the scope considered in the accessibility analysis, specifying which elements have been tested and which have not been tested.',
     runOnly: 'Tags define the severity of violations that have been considered in the accessibility analysis.',
+    runOnlyRules: 'Only these specific accessibility rules have been run in the analysis.',
     rules: 'Rules define what specific accessibility rules should be enable or disabled for the analysis, like "color-contrast" or "valid-lang".',
 
     impactSeverityDescription: {
@@ -115,6 +116,30 @@ const getHumanReadableFormat = (context) => {
 
 
 /**
+ * Describes the runOnly option of the accessibility analysis, supporting all the forms accepted by axe-core:
+ * a tag string, an array of tags, or an object { type: 'tag' | 'tags' | 'rule' | 'rules', values: string | string[] }.
+ *
+ * @param {string|string[]|Object} [runOnly] - The runOnly option.
+ * @returns {{ isRules: boolean, label: string, value: string }} Whether rules (instead of tags) were selected,
+ *          the label to show, and the selected tags or rules as a comma-separated (not HTML escaped) string.
+ */
+const describeRunOnly = (runOnly) => {
+    const toList = (values) => [].concat(values ?? []).map(String).join(', ')
+
+    if (runOnly == null) {
+        return { isRules: false, label: 'Tags', value: '(All rules)' }
+    }
+
+    if (typeof runOnly === 'object' && !Array.isArray(runOnly)) {
+        const isRules = runOnly.type === 'rule' || runOnly.type === 'rules'
+        return { isRules, label: isRules ? 'Run Only Rules' : 'Tags', value: toList(runOnly.values) }
+    }
+
+    return { isRules: false, label: 'Tags', value: toList(runOnly) }
+}
+
+
+/**
  * Checks if the given object is a NodeList.
  *
  * @param {Object} obj - The object to be checked.
@@ -125,4 +150,4 @@ const isNodeList = (obj) => {
 }
 
 
-export { help, defaultAccessibilityFolder, escapeHTML, normalizeFileName, getHumanReadableFormat }
+export { help, defaultAccessibilityFolder, escapeHTML, normalizeFileName, getHumanReadableFormat, describeRunOnly }
