@@ -6,11 +6,83 @@ type AccessibilityImpact = Exclude<axe.ImpactValue, null>
 
 interface AccessibilityOptions extends axe.RunOptions {
     generateReport?: boolean | 'false' | 'none' | 'basic' | 'detailed'
+    /** Record the check in the aggregated machine-readable report `<accessibilityFolder>/accessibility-results.json`. Default false. */
+    generateJsonReport?: boolean | 'true' | 'false'
     impactStyling?: Record<string, { icon: string; style?: string }>
     includedImpacts?: AccessibilityImpact[]
     onlyWarnImpacts?: AccessibilityImpact[]
     retries?: number
     interval?: number
+}
+
+type AccessibilityImpactCounts = Record<AccessibilityImpact, number> & { total: number }
+
+/** Status of an accessibility check or test: 'failed' (violations of includedImpacts), 'warning' (only onlyWarnImpacts findings) or 'passed'. */
+export type AccessibilityJsonStatus = 'passed' | 'warning' | 'failed'
+
+export interface AccessibilityJsonViolation {
+    id: string
+    impact: AccessibilityImpact
+    /** 'violation' when the impact is in includedImpacts (fails the test), 'warning' when it is in onlyWarnImpacts. */
+    type: 'violation' | 'warning'
+    description: string
+    help: string
+    helpUrl: string
+    tags: string[]
+    nodes: Array<{
+        target: axe.UnlabelledFrameSelector
+        html: string
+        failureSummary?: string
+    }>
+}
+
+export interface AccessibilityJsonCheck {
+    status: AccessibilityJsonStatus
+    url: string
+    /** ISO 8601 timestamp of the check. */
+    timestamp: string
+    /** Serialized context (DOM elements are replaced by a CSS-like description). null means the whole document. */
+    context: unknown
+    options: {
+        includedImpacts: AccessibilityImpact[]
+        onlyWarnImpacts: AccessibilityImpact[]
+        runOnly?: unknown
+        rules?: axe.RuleObject
+    }
+    summary: {
+        violations: AccessibilityImpactCounts
+        warnings: AccessibilityImpactCounts
+    }
+    /** Path of the HTML report generated for this check, or null when none was generated. */
+    htmlReport: string | null
+    violations: AccessibilityJsonViolation[]
+}
+
+export interface AccessibilityJsonTest {
+    title: string
+    titlePath: string[]
+    /** Attempt the results belong to (1 = first attempt). Only the last attempt is kept. */
+    attempt: number
+    status: AccessibilityJsonStatus
+    checks: AccessibilityJsonCheck[]
+}
+
+/** Shape of `<accessibilityFolder>/accessibility-results.json`. */
+export interface AccessibilityJsonReport {
+    schemaVersion: 1
+    generatedAt: string
+    tool: { name: 'wick-a11y'; version: string; axeCoreVersion: string | null }
+    summary: {
+        specs: number
+        tests: number
+        checks: number
+        checksPassed: number
+        checksWithWarnings: number
+        checksFailed: number
+        violations: AccessibilityImpactCounts
+        warnings: AccessibilityImpactCounts
+    }
+    specs: Array<{ spec: string; tests: AccessibilityJsonTest[] }>
 }
 
 type AccessibilityViolationCallback = (violations: axe.Result[]) => void
@@ -48,6 +120,7 @@ declare global {
              *   - {Object} fromShadowDom: Specifies shadow DOM elements to be tested.
              * @param {Object} [options] - (optional) Configuration options for the accessibility check.
              *   - {boolean} generateReport: Whether to generate a report for violations. Default is true.
+             *   - {boolean} generateJsonReport: Whether to record the check in the aggregated JSON report (accessibility-results.json). Default is false.
              *   - {Object} impactStyling: Custom styling for impacts ('critical', 'serious', 'moderate', 'minor').
              *   - {string[]} includedImpacts: Impact levels to include. Default ['critical', 'serious'].
              *   - {string[]} onlyWarnImpacts: Impact levels to warn about. Default [].

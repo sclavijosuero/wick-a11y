@@ -2,6 +2,7 @@
 
 
 import { logViolations, logViolationsAndGenerateReport } from './accessibility-log'
+import { resolveGenerateJsonReport } from './json-report'
 
 
 /**
@@ -158,6 +159,9 @@ const normalizeGenerateReport = (options) => {
  *          - `false` or `'none'`: Do not generate html report of violations
  *        **⚠️ IMPORTANT**: If the `checkAccessibility()` command includes the **`generateReport` option**, it will override the value of the **`generateReport` environment variable**.
  *
+ * @param {boolean} [options.generateJsonReport=false] - (optional) WICK-A11Y plugin option - Whether to record the result of the check (also when there are no violations)
+ *        in the machine-readable aggregated JSON report `accessibility-results.json`, located in the accessibility folder. Useful for CI integrations.
+ *        By default false. Can also be set with the `generateJsonReport` environment variable; the command option takes precedence.
  * @param {string[]} [options.includedImpacts=['critical', 'serious']] - (optional) CYPRESS-AXE plugin option - Array with the violations severities to include in the accessibility analysis that would make the analysis to fail. Map to impact levels in violations, where possible impact level values are "critical", "serious", "moderate", or "minor".
  *        By default { includedImpacts: ['critical', 'serious'] }.
  *        Examples:
@@ -221,7 +225,10 @@ const normalizeGenerateReport = (options) => {
  */
 const checkAccessibility = (context, options) => {
 
-    cy.env(['generateReport']).then(({ generateReport = Cypress.expose('generateReport') }) => {
+    cy.env(['generateReport', 'generateJsonReport']).then(({
+        generateReport = Cypress.expose('generateReport'),
+        generateJsonReport = Cypress.expose('generateJsonReport')
+    }) => {
 
         options = {
             ...defaultOptions,
@@ -235,6 +242,11 @@ const checkAccessibility = (context, options) => {
             ? options.generateReport
             : generateReport
         options.generateReport = normalizeGenerateReport(options)
+
+        // Normalize generateJsonReport (command option > env/expose variable > default false)
+        options.generateJsonReport = resolveGenerateJsonReport(options.generateJsonReport)
+            ?? resolveGenerateJsonReport(generateJsonReport)
+            ?? false
 
 
         // Expose the accessibility context and options for analysis when recording & logging the results

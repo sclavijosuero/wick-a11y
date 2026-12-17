@@ -2,6 +2,7 @@
 
 import * as accessibilityReport from './accessibility-report'
 import * as accessibilityVoice from './accessibility-voice'
+import { recordJsonReport } from './json-report'
 
 
 // Global variables to store the selected accessibility context and options
@@ -34,7 +35,12 @@ export const logViolations = (violations) => {
     violations = improveViolationSelectors(violations)
 
     // Log the accessibility violations in Cypress Log and the Browser Console
-    recordViolations(violations, true)
+    const violationsSorted = recordViolations(violations, false)
+
+    // Record the check in the machine-readable JSON report (before the summary, which fails the test on violations)
+    recordViolations_Json(violationsSorted)
+
+    recordViolationsSummaryTotals_CypressLog(violationsSorted)
 }
 
 
@@ -57,6 +63,9 @@ export const logViolationsAndGenerateReport = (violations) => {
 
     // Log the accessibility violations in the HTML report
     recordViolations_Report(violationsSorted)
+
+    // Record the check in the machine-readable JSON report (before the summary, which fails the test on violations)
+    recordViolations_Json(violationsSorted, accessibilityReport.getLastHtmlReportPath)
 
     // Log summary of violations at the end of the Cypress log if we are generating a report
     recordViolationsSummaryTotals_CypressLog(violationsSorted)
@@ -220,6 +229,7 @@ const recordNoViolations = () => {
     }
 
     recordViolationsSummary_Console()
+    recordViolations_Json([])
     recordViolationsSummaryTotals_CypressLog([])
 }
 
@@ -368,6 +378,16 @@ const recordViolations_Report = (violations) => {
     accessibilityReport.recordReportViolations(
         { testResults, violations, accessibilityContext, accessibilityOptions, impactStyling, impactPriority }
     )
+}
+
+/**
+ * Records the check in the machine-readable JSON report (only if enabled with the generateJsonReport option).
+ *
+ * @param {Array} violations - The array of accessibility violations.
+ * @param {Function} [getHtmlReport] - Returns the path of the HTML report generated for this check (only when a report is generated).
+ */
+const recordViolations_Json = (violations, getHtmlReport = () => null) => {
+    recordJsonReport({ violations, accessibilityContext, accessibilityOptions, getHtmlReport })
 }
 
 /**
