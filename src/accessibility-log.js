@@ -26,6 +26,11 @@ let specResults
  * @returns {Array} - The sorted array of accessibility violations.
  */
 export const logViolations = (violations) => {
+    if (violations.length === 0) {
+        recordNoViolations()
+        return
+    }
+
     violations = improveViolationSelectors(violations)
 
     // Log the accessibility violations in Cypress Log and the Browser Console
@@ -39,6 +44,12 @@ export const logViolations = (violations) => {
  * @param {Array} violations - The array of accessibility violations.
  */
 export const logViolationsAndGenerateReport = (violations) => {
+    if (violations.length === 0) {
+        // No violations: no report is generated, only the summary totals are logged
+        recordNoViolations()
+        return
+    }
+
     violations = improveViolationSelectors(violations)
 
     // Log the accessibility violations in Cypress Log and the Browser Console
@@ -193,6 +204,26 @@ const recordViolations = (violations, logSummary = true) => {
 }
 
 /**
+ * Records only the summary totals (all zero) in the Cypress log and the terminal when no violations were found.
+ * No violations details and no report are generated.
+ */
+const recordNoViolations = () => {
+    accessibilityContext = Cypress.expose('accessibilityContext')
+    accessibilityOptions = Cypress.expose('accessibilityOptions') || {}
+    accessibilityOptions.includedImpacts = accessibilityOptions.includedImpacts || []
+    accessibilityOptions.onlyWarnImpacts = accessibilityOptions.onlyWarnImpacts || []
+    impactStyling = Cypress._.merge({}, defaultImpactStyling, accessibilityOptions.impactStyling)
+
+    testResults = {
+        testSummary: calculateViolationsSummaryBySeverity([]),
+        violations: []
+    }
+
+    recordViolationsSummary_Console()
+    recordViolationsSummaryTotals_CypressLog([])
+}
+
+/**
  * Calculates the summary of accessibility violations by severity.
  * 
  * @param {Array} violations - The array of accessibility violations.
@@ -300,18 +331,7 @@ const recordViolations_CypressLog = (violations) => {
  * @param {Array} violations - An array of accessibility violations.
  */
 const recordViolations_Console = (violations) => {
-    // Log in the console summary of violations
-    let violationsSummary = `\n************************ ACCESSIBILITY RESULTS FOR TEST "${Cypress.currentTest.title}"\n\n`
-    for (const [impact, totalPerImpact] of Object.entries(testResults.testSummary)) {
-        let errorType = 'VIOLATIONS'
-        if (accessibilityOptions.onlyWarnImpacts.includes(impact)) {
-            errorType = 'WARNINGS'
-        }
-
-        violationsSummary += `${impact.toUpperCase()} ${errorType}: ${totalPerImpact}\n`
-
-    }
-    cy.task('logViolationsSummary', violationsSummary)
+    recordViolationsSummary_Console()
 
     // Log in the console all the violations data
     const violationData = violations.map(({ id, impact, tags, description, nodes, help, helpUrl }) => ({
@@ -324,6 +344,24 @@ const recordViolations_Console = (violations) => {
         MOREINFO: `${helpUrl}`,
     }))
     cy.task('logViolationsTable', violationData)
+}
+
+/**
+ * Logs the summary totals of accessibility violations by severity in the terminal.
+ */
+const recordViolationsSummary_Console = () => {
+    // Log in the console summary of violations
+    let violationsSummary = `\n************************ ACCESSIBILITY RESULTS FOR TEST "${Cypress.currentTest.title}"\n\n`
+    for (const [impact, totalPerImpact] of Object.entries(testResults.testSummary)) {
+        let errorType = 'VIOLATIONS'
+        if (accessibilityOptions.onlyWarnImpacts.includes(impact)) {
+            errorType = 'WARNINGS'
+        }
+
+        violationsSummary += `${impact.toUpperCase()} ${errorType}: ${totalPerImpact}\n`
+
+    }
+    cy.task('logViolationsSummary', violationsSummary)
 }
 
 const recordViolations_Report = (violations) => {
@@ -341,25 +379,13 @@ const recordViolations_Report = (violations) => {
 const getFailureSummaryTooltipScreen = (summary) => {
     // return summary.split('\n').join('<br>&nbsp;&nbsp;&nbsp;- ')
 
-    return summary.split('\n').map((line, index) => {
+    return summary.split('\n').map((line, _index) => {
         if (/^Fix/.test(line)) {
             return line;
         }
         return `  • ${line}`
     }).join('\n')
 }
-
-
-/**
- * Checks if the given object is a NodeList.
- *
- * @param {Object} obj - The object to be checked.
- * @returns {boolean} - Returns true if the object is a NodeList, false otherwise.
- */
-const isNodeList = (obj) => {
-    return Object.prototype.toString.call(obj) === '[object NodeList]';
-}
-
 
 /**
  * Highlights a violation by creating a div element with an SVG rectangle inside it.
@@ -416,12 +442,11 @@ const flagViolationOnPage = (doc, elem, violation, node) => {
     }
 
     const tooltip = document.createElementNS(namespaceURI, 'title');
-    const tooltipMessage = getTooltipViolation(tooltipInfo)
-    tooltip.innerHTML = tooltipMessage
+    tooltip.innerHTML = getTooltipViolation(tooltipInfo)
 
     if (mustEnableVoice()) {
         const messageToRead = accessibilityVoice.obtainDomElementViolationVoice(tooltipInfo)
-        rect.addEventListener("click", (e) => {
+        rect.addEventListener("click", (_e) => {
             accessibilityVoice.readTooltipViolation(messageToRead)
         });
     }
@@ -555,10 +580,11 @@ before(() => {
 /**
  * Before each test start to run it cancels any voice message that might still being played and resets the test results for the next test to run
  */
-Cypress.on('test:before:run', (testAttr, test) => {
+Cypress.on('test:before:run', (_testAttr, _test) => {
+    // Always reset the results: on the first test of a spec the voice option is not set yet when this runs
+    testResults = {}
     if (mustEnableVoice()) {
         accessibilityVoice.cancelVoice()
-        testResults = {}
     }
 })
 
@@ -567,13 +593,13 @@ Cypress.on('test:before:run', (testAttr, test) => {
  */
 Cypress.on('test:after:run', (testAttr, test) => {
     if (mustEnableVoice()) {
-        const lastTest = test.order === Cypress.$('.test', window.top?.document).length
+        const lastTest = test.order === Cypress.$('.test', accessibilityVoice.getReporterDocument()).length
         if (lastTest) {
             // Last test in the suite
 
             if (specResults) {
                 // Figure out number of pending tests (last piece missing) and complete the total count
-                const pendingTests = Cypress.$('.runnable-pending', window.top?.document).length
+                const pendingTests = Cypress.$('.runnable-pending', accessibilityVoice.getReporterDocument()).length
                 specResults.specSummary.pending = pendingTests
                 specResults.specSummary.tests += pendingTests
 

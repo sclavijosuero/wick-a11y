@@ -1,9 +1,811 @@
 
-import { 
+import {
     help,
     escapeHTML,
     getHumanReadableFormat
 } from '../cypress/support/utils'
+
+
+//*******************************************************************************
+// DESIGN TOKENS (LIGHT AND DARK THEMES)
+// All text/background pairs have been verified for WCAG 2.x AAA contrast (7:1).
+//*******************************************************************************
+
+const lightTokens = `
+    color-scheme: light;
+    --bg: #f4f6fb;
+    --surface: #ffffff;
+    --surface-2: #eef1f8;
+    --surface-3: #e1e7f3;
+    --border: #cfd6e4;
+    --control-border: #5b6478;
+    --text: #0f172a;
+    --text-muted: #38425a;
+    --link: #1b3a9e;
+    --accent: #3b2fb8;
+    --on-accent: #ffffff;
+    --focus: #1d4ed8;
+    --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);
+    --hero-a: #e0e7ff;
+    --hero-b: #fae8ff;
+    --hero-c: #cffafe;
+    --highlight: #c026d3;
+    --critical: #b91c1c; --critical-bg: #fee2e2; --critical-fg: #7f1d1d;
+    --serious: #c2410c; --serious-bg: #ffedd5; --serious-fg: #7c2d12;
+    --moderate: #a16207; --moderate-bg: #fef3c7; --moderate-fg: #713f12;
+    --minor: #1d4ed8; --minor-bg: #dbeafe; --minor-fg: #1e3a8a;
+`
+
+const darkTokens = `
+    color-scheme: dark;
+    --bg: #0a0f1e;
+    --surface: #121a2f;
+    --surface-2: #1a2440;
+    --surface-3: #243053;
+    --border: #2f3b5e;
+    --control-border: #8a95b0;
+    --text: #f1f5f9;
+    --text-muted: #c0c9dc;
+    --link: #a5c8ff;
+    --accent: #a5b4fc;
+    --on-accent: #0a0f1e;
+    --focus: #93c5fd;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+    --hero-a: #1e1b4b;
+    --hero-b: #3b0764;
+    --hero-c: #083344;
+    --highlight: #f0abfc;
+    --critical: #f87171; --critical-bg: #3b1216; --critical-fg: #fecaca;
+    --serious: #fb923c; --serious-bg: #3a1c0a; --serious-fg: #fed7aa;
+    --moderate: #facc15; --moderate-bg: #33270a; --moderate-fg: #fde68a;
+    --minor: #60a5fa; --minor-bg: #12234a; --minor-fg: #bfdbfe;
+`
+
+// Runs in the <head> before the first paint to avoid a flash of the wrong theme
+const themeInitScript = `
+    (function () {
+        try {
+            var theme = localStorage.getItem('wick-a11y-theme');
+            if (theme === 'light' || theme === 'dark') {
+                document.documentElement.setAttribute('data-theme', theme);
+            }
+        } catch (e) { /* Storage not available: follow the system preference */ }
+    })();
+`
+
+
+//*******************************************************************************
+// STYLES
+//*******************************************************************************
+
+const reportStyles = `
+    :root {
+        ${lightTokens}
+        --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+        --radius: 16px;
+        --radius-sm: 10px;
+        --touch: 44px;
+        --nav-offset: 16px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+            ${darkTokens}
+        }
+    }
+
+    :root[data-theme="dark"] {
+        ${darkTokens}
+    }
+
+    @media (min-width: 900px) and (min-height: 560px) {
+        :root { --nav-offset: 88px; }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+        scroll-behavior: smooth;
+        scroll-padding-top: var(--nav-offset);
+        -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+        margin: 0;
+        font-family: var(--font);
+        font-size: 1rem;
+        line-height: 1.6;
+        color: var(--text);
+        background: var(--bg);
+    }
+
+    h1, h2, h3, h4, h5, p, ul, ol, dl, dd, figure { margin: 0; }
+    ul, ol { padding: 0; list-style: none; }
+    [id] { scroll-margin-top: var(--nav-offset); }
+
+    a { color: var(--link); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+    a:hover { text-decoration-thickness: 2px; }
+
+    code {
+        font-family: var(--font-mono);
+        font-size: 0.9em;
+        overflow-wrap: anywhere;
+    }
+
+    .sr-only {
+        position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+        overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+
+    /* Focus (WCAG 2.4.7, 2.4.11, 2.4.13) */
+    :focus { outline: none; }
+    :focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 3px;
+        border-radius: 6px;
+    }
+    h1:focus, h2:focus { outline: none; }
+
+    .skip-link {
+        position: absolute; left: 12px; top: -80px; z-index: 100;
+        padding: 12px 18px; min-height: var(--touch);
+        background: var(--accent); color: var(--on-accent);
+        font-weight: 700; border-radius: var(--radius-sm); text-decoration: none;
+    }
+    .skip-link:focus { top: 12px; }
+
+    .page { max-width: 1240px; margin: 0 auto; padding: 0 20px 48px; }
+
+    /* ---------- Top navigation ---------- */
+    .topbar {
+        background: color-mix(in srgb, var(--surface) 92%, transparent);
+        border-bottom: 1px solid var(--border);
+        backdrop-filter: saturate(160%) blur(12px);
+        -webkit-backdrop-filter: saturate(160%) blur(12px);
+    }
+    @media (min-width: 900px) and (min-height: 560px) {
+        .topbar { position: sticky; top: 0; z-index: 50; }
+    }
+    .topbar__inner {
+        max-width: 1240px; margin: 0 auto; padding: 10px 20px;
+        display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: -0.01em; }
+    .brand__mark {
+        width: 32px; height: 32px; border-radius: 10px;
+        display: inline-grid; place-items: center;
+        background: linear-gradient(135deg, var(--accent), var(--highlight));
+        color: var(--on-accent);
+    }
+    .nav { flex: 1 1 0; min-width: 280px; }
+    .nav__list { display: flex; flex-wrap: wrap; gap: 4px; }
+    .nav__link {
+        display: inline-flex; align-items: center; gap: 6px;
+        min-height: var(--touch); padding: 0 10px; border-radius: 999px;
+        color: var(--text); font-weight: 600; text-decoration: none;
+        border: 1px solid transparent;
+    }
+    .nav__link:hover { background: var(--surface-2); }
+    .nav__link[aria-current="location"] {
+        background: var(--surface-3); border-color: var(--control-border);
+    }
+    .nav__count {
+        min-width: 24px; padding: 0 8px; border-radius: 999px; text-align: center;
+        font-size: 0.8125rem; font-weight: 700; line-height: 22px;
+        background: var(--sev-bg); color: var(--sev-fg);
+    }
+
+    /* Theme switch */
+    .theme { margin-left: auto; display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--control-border); }
+    .theme__btn {
+        display: inline-flex; align-items: center; gap: 6px; min-height: var(--touch); min-width: var(--touch);
+        justify-content: center; padding: 0 12px; border: 0; border-radius: 999px;
+        background: transparent; color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+    }
+    .theme__btn:hover { background: var(--surface-3); }
+    .theme__btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+    .theme__btn svg { width: 18px; height: 18px; flex: none; }
+    @media (max-width: 479px) { .theme__btn { padding: 0 10px; } .theme__btn svg { display: none; } }
+
+    /* ---------- Hero ---------- */
+    .hero {
+        position: relative; overflow: hidden; margin-top: 24px;
+        padding: clamp(24px, 4vw, 48px);
+        border-radius: calc(var(--radius) + 8px);
+        border: 1px solid var(--border);
+        background:
+            radial-gradient(60% 90% at 0% 0%, var(--hero-a), transparent 70%),
+            radial-gradient(50% 80% at 100% 0%, var(--hero-b), transparent 70%),
+            radial-gradient(60% 80% at 60% 100%, var(--hero-c), transparent 70%),
+            var(--surface);
+        box-shadow: var(--shadow);
+    }
+    .hero__eyebrow { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.8125rem; color: var(--text-muted); }
+    .hero__title { font-size: clamp(1.75rem, 4vw, 2.75rem); line-height: 1.15; letter-spacing: -0.02em; margin: 6px 0 20px; max-width: 24ch; }
+    .meta { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
+    .meta__item {
+        padding: 14px 16px; border-radius: var(--radius-sm);
+        background: color-mix(in srgb, var(--surface) 80%, transparent);
+        border: 1px solid var(--border);
+    }
+    .meta__label { display: block; font-size: 0.8125rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .meta__value { display: block; font-weight: 600; overflow-wrap: anywhere; }
+
+    /* ---------- Section scaffolding ---------- */
+    .section { margin-top: 40px; }
+    .section__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .section__title { font-size: clamp(1.375rem, 2.5vw, 1.75rem); letter-spacing: -0.01em; line-height: 1.25; }
+    .section__lead { color: var(--text-muted); max-width: 70ch; margin-top: 4px; }
+
+    .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        min-height: var(--touch); padding: 0 18px; border-radius: 999px;
+        border: 1px solid var(--control-border); background: var(--surface); color: var(--text);
+        font: inherit; font-weight: 600; cursor: pointer; text-decoration: none;
+        transition: background-color .15s ease, transform .15s ease;
+    }
+    .btn:hover { background: var(--surface-2); }
+    .btn:active { transform: translateY(1px); }
+    .btn--primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .btn--primary:hover { background: var(--accent); filter: brightness(1.08); }
+    .btn svg { width: 18px; height: 18px; flex: none; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .card {
+        background: var(--surface); border: 1px solid var(--border);
+        border-radius: var(--radius); box-shadow: var(--shadow);
+    }
+
+    /* ---------- Summary (bento grid) ---------- */
+    .bento { display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+    .bento__donut { grid-column: span 5; }
+    .bento__stats { grid-column: span 7; }
+    .bento__config { grid-column: span 12; }
+    @media (max-width: 960px) {
+        .bento__donut, .bento__stats, .bento__config { grid-column: span 12; }
+    }
+
+    .donut-card { padding: 24px; display: grid; gap: 20px; justify-items: center; align-content: center; }
+    .donut { position: relative; width: 200px; height: 200px; }
+    .donut svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .donut__track { fill: none; stroke: var(--surface-3); stroke-width: 5; }
+    .donut__seg { fill: none; stroke-width: 5; }
+    .donut__center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+    .donut__total { font-size: 2.5rem; font-weight: 800; line-height: 1; }
+    .donut__caption { font-size: 0.875rem; color: var(--text-muted); font-weight: 600; }
+    .totals { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+    .totals__item { padding: 10px 16px; border-radius: var(--radius-sm); background: var(--surface-2); text-align: center; min-width: 120px; }
+    .totals__value { display: block; font-size: 1.5rem; font-weight: 800; line-height: 1.2; }
+    .totals__label { font-size: 0.875rem; color: var(--text-muted); font-weight: 600; }
+
+    .stats { display: grid; gap: 16px; grid-template-columns: repeat(2, 1fr); }
+    @media (max-width: 359px) { .stats { grid-template-columns: 1fr; } }
+    @media (max-width: 560px) { .stat { padding: 16px; } .stat__value { font-size: 2.25rem; } }
+
+    [data-impact="critical"] { --sev: var(--critical); --sev-bg: var(--critical-bg); --sev-fg: var(--critical-fg); }
+    [data-impact="serious"]  { --sev: var(--serious);  --sev-bg: var(--serious-bg);  --sev-fg: var(--serious-fg); }
+    [data-impact="moderate"] { --sev: var(--moderate); --sev-bg: var(--moderate-bg); --sev-fg: var(--moderate-fg); }
+    [data-impact="minor"]    { --sev: var(--minor);    --sev-bg: var(--minor-bg);    --sev-fg: var(--minor-fg); }
+
+    .stat {
+        position: relative; display: flex; flex-direction: column; gap: 6px;
+        padding: 20px; color: var(--text); text-decoration: none; overflow: hidden;
+        background: linear-gradient(180deg, var(--sev-bg), var(--surface) 70%);
+        border-top: 4px solid var(--sev);
+        transition: transform .2s ease, box-shadow .2s ease;
+    }
+    a.stat:hover { transform: translateY(-3px); text-decoration: none; }
+    .stat__label { display: flex; align-items: center; gap: 8px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.875rem; color: var(--sev-fg); }
+    .stat__value { font-size: 2.75rem; font-weight: 800; line-height: 1.1; }
+    .stat__hint { color: var(--text-muted); font-size: 0.9375rem; }
+    .stat__meter { height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; margin-top: 4px; }
+    .stat__meter > span { display: block; height: 100%; background: var(--sev); border-radius: inherit; }
+
+    .config { padding: 24px; }
+    .config__title { font-size: 1.125rem; margin-bottom: 12px; }
+    .config__list { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
+    .config__item { padding: 16px; border-radius: var(--radius-sm); background: var(--surface-2); }
+    .config__term { font-weight: 800; }
+    .config__help { color: var(--text-muted); font-size: 0.9375rem; margin: 2px 0 8px; max-width: 65ch; }
+    .config__value { font-family: var(--font-mono); font-size: 0.9rem; overflow-wrap: anywhere; }
+
+    /* ---------- Severity groups ---------- */
+    .group { margin-top: 16px; overflow: hidden; border-left: 6px solid var(--sev); }
+    .group > summary {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        min-height: 64px; padding: 12px 20px; cursor: pointer; list-style: none;
+        background: var(--sev-bg); color: var(--sev-fg);
+    }
+    .group > summary::-webkit-details-marker { display: none; }
+    .group__title { font-size: 1.125rem; font-weight: 800; letter-spacing: 0.03em; display: flex; align-items: center; gap: 10px; }
+    .group__body { padding: 20px; display: grid; gap: 16px; }
+    .chevron { width: 20px; height: 20px; flex: none; transition: transform .2s ease; }
+    details[open] > summary .chevron { transform: rotate(90deg); }
+    .about { color: var(--text-muted); max-width: 75ch; }
+    .about > summary { cursor: pointer; font-weight: 600; color: var(--link); min-height: var(--touch); display: flex; align-items: center; list-style: none; }
+    .about > summary::-webkit-details-marker { display: none; }
+    .about > summary::before { content: "+"; display: inline-block; width: 1.25em; font-weight: 800; }
+    .about[open] > summary::before { content: "\\2212"; }
+    .about p { margin-top: 4px; }
+    .empty { display: flex; align-items: center; gap: 12px; padding: 8px 4px; color: var(--text-muted); font-weight: 600; }
+
+    /* ---------- Violation cards ---------- */
+    .vcard { padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+    .vcard__top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+    .badge {
+        display: inline-flex; align-items: center; gap: 6px; padding: 2px 12px; border-radius: 999px;
+        font-weight: 800; font-size: 0.8125rem; letter-spacing: 0.06em; text-transform: uppercase;
+        background: var(--sev-bg); color: var(--sev-fg); border: 1px solid var(--sev);
+    }
+    .rule-id { font-family: var(--font-mono); font-size: 0.875rem; padding: 2px 10px; border-radius: 6px; background: var(--surface-2); color: var(--text); }
+    .vcard__learn { margin-left: auto; }
+    .vcard__title { font-size: 1.1875rem; line-height: 1.35; letter-spacing: -0.005em; max-width: 70ch; }
+    .vcard__desc { color: var(--text-muted); margin-top: 4px; max-width: 75ch; }
+    .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; }
+    .tags__label { font-weight: 700; font-size: 0.875rem; margin-right: 2px; }
+    .tag { font-size: 0.8125rem; padding: 2px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); font-family: var(--font-mono); }
+    .tag--wcag { border-color: var(--accent); font-family: var(--font); font-weight: 700; }
+
+    .elements__title { font-size: 0.9375rem; margin: 20px 0 8px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; color: var(--text-muted); }
+    .elements { display: grid; gap: 8px; }
+    .element { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); overflow: hidden; }
+    .element > summary {
+        display: flex; align-items: center; gap: 12px; min-height: var(--touch); padding: 8px 14px;
+        cursor: pointer; list-style: none;
+    }
+    .element > summary::-webkit-details-marker { display: none; }
+    .element > summary:hover { background: var(--surface-3); }
+    .element__num { flex: none; font-weight: 700; font-size: 0.875rem; white-space: nowrap; }
+    .element__selector { flex: 1 1 auto; min-width: 0; }
+    .element__more { flex: none; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.875rem; color: var(--link); }
+    .element__fix { padding: 4px 16px 16px 16px; border-top: 1px dashed var(--control-border); background: var(--surface); }
+    .fix__heading { margin-top: 12px; font-weight: 800; }
+    .fix__list { margin-top: 6px; display: grid; gap: 6px; }
+    .fix__list li { position: relative; padding-left: 22px; max-width: 80ch; }
+    .fix__list li::before { content: ""; position: absolute; left: 4px; top: 0.7em; width: 8px; height: 8px; border-radius: 50%; background: var(--sev); }
+    @media (max-width: 560px) { .element__more-label { display: none; } .vcard__learn { margin-left: 0; } }
+
+    /* ---------- Screenshot ---------- */
+    .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0; margin: 12px 0 0; }
+    .legend li { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+    .legend__count { color: var(--text-muted); font-weight: 500; }
+    .shot { padding: 12px; }
+    .shot__stage { position: relative; }
+    .shot__frame { position: relative; display: block; width: 100%; overflow: hidden; border-radius: var(--radius-sm); border: 1px solid var(--control-border); background: #fff; }
+    .shot__img { display: block; width: 100%; height: auto; }
+
+    .marker {
+        position: absolute; margin: 0; padding: 0; border: 0; background: transparent;
+        cursor: pointer; border-radius: 6px; visibility: hidden;
+        min-width: 3px; min-height: 3px; max-width: 100%; max-height: 100%;
+        transition: background-color .12s ease, box-shadow .12s ease;
+    }
+    .marker.is-ready { visibility: visible; }
+    .marker:hover, .marker[aria-expanded="true"] {
+        background: color-mix(in srgb, var(--highlight) 30%, transparent);
+        box-shadow: 0 0 0 2px var(--highlight);
+    }
+    .marker:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 5px #fff; border-radius: 4px; }
+    /* Stacking: most severe on top, page level (html) violations at the back */
+    .marker[data-impact="critical"] { z-index: 40; }
+    .marker[data-impact="serious"]  { z-index: 30; }
+    .marker[data-impact="moderate"] { z-index: 20; }
+    .marker[data-impact="minor"]    { z-index: 10; }
+    .marker--send-back { z-index: 1 !important; }
+
+    .popover {
+        position: absolute; z-index: 200; width: min(460px, calc(100% - 16px));
+        padding: 16px 18px 18px; border-radius: var(--radius); border: 1px solid var(--control-border);
+        background: var(--surface); color: var(--text);
+        box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3); line-height: 1.5;
+    }
+    .popover[hidden] { display: none; }
+    .popover::before {
+        content: ""; position: absolute; left: var(--arrow-x, 50%); width: 14px; height: 14px;
+        background: var(--surface); border: 1px solid var(--control-border); transform: translateX(-50%) rotate(45deg);
+    }
+    .popover[data-placement="below"]::before { top: -8px; border-right: 0; border-bottom: 0; }
+    .popover[data-placement="above"]::before { bottom: -8px; border-left: 0; border-top: 0; }
+    .popover__head { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; }
+    .popover__close { flex: none; width: var(--touch); height: var(--touch); margin: -8px -10px 0 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--text); border-radius: 50%; cursor: pointer; }
+    .popover__close:hover { background: var(--surface-3); }
+    .popover__close svg { width: 20px; height: 20px; }
+    .popover__issue { font-weight: 800; margin-top: 8px; font-size: 1.0625rem; line-height: 1.35; }
+    .popover__selector { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); }
+    .popover__text { margin-top: 8px; color: var(--text-muted); }
+    .popover__fix { margin-top: 12px; font-weight: 800; font-size: 0.875rem; letter-spacing: 0.04em; }
+    .popover__list { margin-top: 4px; display: grid; gap: 4px; font-size: 0.9375rem; max-height: 220px; overflow: auto; }
+    .popover__list li { padding-left: 16px; position: relative; }
+    .popover__list li::before { content: "\\2022"; position: absolute; left: 2px; color: var(--sev); font-weight: 900; }
+    .popover__raw { margin-top: 8px; white-space: pre-line; overflow-wrap: anywhere; }
+
+    /* ---------- Footer ---------- */
+    .footer { margin-top: 40px; padding: 24px; border-radius: var(--radius); background: var(--surface-2); color: var(--text-muted); display: grid; gap: 8px; }
+    .footer p { max-width: 80ch; }
+    .to-top { display: flex; justify-content: center; margin-top: 32px; }
+
+    /* ---------- Accessibility preferences ---------- */
+    @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+    @media (forced-colors: active) {
+        .card, .vcard, .element, .stat, .meta__item, .popover, .shot__frame { border: 1px solid CanvasText; }
+        .badge, .btn, .theme, .theme__btn[aria-pressed="true"] { border: 1px solid ButtonText; }
+        .theme__btn[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+        .marker:hover, .marker[aria-expanded="true"] { outline: 3px solid Highlight; background: transparent; }
+        .stat__meter > span, .fix__list li::before { background: CanvasText; }
+        .donut__seg { stroke: CanvasText; }
+    }
+    @media print {
+        :root, :root[data-theme] { ${lightTokens} }
+        body { background: #fff; }
+        .topbar, .toolbar, .to-top, .theme, .skip-link, .vcard__learn { display: none !important; }
+        .card, .vcard, .stat { box-shadow: none; break-inside: avoid; }
+        .hero { background: #fff; }
+    }
+`
+
+
+//*******************************************************************************
+// SCRIPT (runs in the generated report)
+//*******************************************************************************
+
+// NOTE: String.raw is used so regular expressions and escape sequences are kept untouched.
+// Do not use template literals or the "dollar curly" sequence inside this script.
+const reportScript = String.raw`
+    (function () {
+        'use strict';
+
+        var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var liveRegion = document.getElementById('live-region');
+
+        // Status messages for assistive technologies (WCAG 4.1.3)
+        function announce(message) {
+            if (!liveRegion) return;
+            liveRegion.textContent = '';
+            setTimeout(function () { liveRegion.textContent = message; }, 50);
+        }
+
+        //-------------------------------------------------------------
+        // Theme switch (light / dark / system)
+        //-------------------------------------------------------------
+        var themeButtons = document.querySelectorAll('[data-theme-choice]');
+
+        function currentChoice() {
+            var attr = document.documentElement.getAttribute('data-theme');
+            return attr === 'light' || attr === 'dark' ? attr : 'system';
+        }
+
+        function paintThemeButtons() {
+            var choice = currentChoice();
+            themeButtons.forEach(function (button) {
+                button.setAttribute('aria-pressed', String(button.getAttribute('data-theme-choice') === choice));
+            });
+        }
+
+        themeButtons.forEach(function (button) {
+            button.addEventListener('click', function () {
+                var choice = button.getAttribute('data-theme-choice');
+                if (choice === 'system') {
+                    document.documentElement.removeAttribute('data-theme');
+                } else {
+                    document.documentElement.setAttribute('data-theme', choice);
+                }
+                try {
+                    if (choice === 'system') { localStorage.removeItem('wick-a11y-theme'); }
+                    else { localStorage.setItem('wick-a11y-theme', choice); }
+                } catch (e) { /* Storage not available */ }
+                paintThemeButtons();
+                announce('Theme set to ' + choice);
+            });
+        });
+        paintThemeButtons();
+
+        //-------------------------------------------------------------
+        // Expand / collapse all
+        //-------------------------------------------------------------
+        function setAllSections(open) {
+            document.querySelectorAll('main details').forEach(function (details) { details.open = open; });
+            announce(open ? 'All sections expanded' : 'All sections collapsed');
+        }
+        var expandButton = document.getElementById('expand-all');
+        var collapseButton = document.getElementById('collapse-all');
+        if (expandButton) expandButton.addEventListener('click', function () { setAllSections(true); });
+        if (collapseButton) collapseButton.addEventListener('click', function () { setAllSections(false); });
+
+        //-------------------------------------------------------------
+        // In-page navigation: open target section, scroll and move focus
+        //-------------------------------------------------------------
+        function goTo(id) {
+            var target = document.getElementById(id);
+            if (!target) return;
+            if (target.tagName === 'DETAILS') { target.open = true; }
+            target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+            var focusTarget = target.tagName === 'DETAILS' ? target.querySelector('summary') : target;
+            if (focusTarget) {
+                if (!focusTarget.hasAttribute('tabindex') && !/^(A|BUTTON|SUMMARY|INPUT)$/.test(focusTarget.tagName)) {
+                    focusTarget.setAttribute('tabindex', '-1');
+                }
+                focusTarget.focus({ preventScroll: true });
+            }
+        }
+
+        document.addEventListener('click', function (event) {
+            var link = event.target.closest('a[href^="#"]');
+            if (!link || link.getAttribute('href').length < 2) return;
+            event.preventDefault();
+            goTo(link.getAttribute('href').slice(1));
+        });
+
+        var topButton = document.getElementById('scroll-top');
+        if (topButton) topButton.addEventListener('click', function () { goTo('top'); });
+        var shotButton = document.getElementById('view-screenshot');
+        if (shotButton) shotButton.addEventListener('click', function () { goTo('screenshot'); });
+
+        // Location indicator in the navigation (WCAG 2.4.8)
+        var navLinks = Array.prototype.slice.call(document.querySelectorAll('.nav__link'));
+        if ('IntersectionObserver' in window && navLinks.length) {
+            var visible = {};
+            var observer = new IntersectionObserver(function (entries) {
+                entries.forEach(function (entry) { visible[entry.target.id] = entry.isIntersecting; });
+                var current = null;
+                navLinks.forEach(function (link) {
+                    var id = link.getAttribute('href').slice(1);
+                    if (!current && visible[id]) current = link;
+                });
+                navLinks.forEach(function (link) {
+                    if (link === current) { link.setAttribute('aria-current', 'location'); }
+                    else { link.removeAttribute('aria-current'); }
+                });
+            }, { rootMargin: '-20% 0px -60% 0px' });
+            navLinks.forEach(function (link) {
+                var section = document.getElementById(link.getAttribute('href').slice(1));
+                if (section) observer.observe(section);
+            });
+        }
+
+        //-------------------------------------------------------------
+        // Interactive screenshot: markers + info box
+        //-------------------------------------------------------------
+        var image = document.getElementById('shot-image');
+        var frame = document.getElementById('shot-frame');
+        var stage = document.getElementById('shot-stage');
+        var popover = document.getElementById('shot-popover');
+        if (!image || !frame || !stage || !popover) return;
+
+        var markers = Array.prototype.slice.call(frame.querySelectorAll('.marker'));
+        var activeMarker = null;
+
+        function layoutMarkers() {
+            var naturalWidth = image.naturalWidth;
+            var naturalHeight = image.naturalHeight;
+            var displayWidth = image.offsetWidth;
+            var displayHeight = image.offsetHeight;
+            if (!naturalWidth || !naturalHeight || !displayWidth || !displayHeight) return;
+
+            // The image fills the frame, scale is uniform
+            var scale = displayWidth / naturalWidth;
+            var minSize = 3;
+
+            markers.forEach(function (marker) {
+                var width = parseFloat(marker.dataset.originalWidth) * scale;
+                var height = parseFloat(marker.dataset.originalHeight) * scale;
+                var top = parseFloat(marker.dataset.originalTop) * scale;
+                var left = parseFloat(marker.dataset.originalLeft) * scale;
+                if (isNaN(width) || isNaN(height) || isNaN(top) || isNaN(left)) return;
+
+                // Very small elements are enlarged just enough to be visible
+                if (width < minSize) { left -= (minSize - width) / 2; width = minSize; }
+                if (height < minSize) { top -= (minSize - height) / 2; height = minSize; }
+
+                // Keep the marker inside the image
+                var clampedLeft = Math.max(0, Math.min(left, displayWidth - width));
+                var clampedTop = Math.max(0, Math.min(top, displayHeight - height));
+                var clampedWidth = Math.min(width, displayWidth - clampedLeft);
+                var clampedHeight = Math.min(height, displayHeight - clampedTop);
+                var inside = clampedWidth > 0 && clampedHeight > 0 && clampedLeft < displayWidth && clampedTop < displayHeight;
+
+                marker.style.width = Math.max(0, clampedWidth) + 'px';
+                marker.style.height = Math.max(0, clampedHeight) + 'px';
+                marker.style.left = clampedLeft + 'px';
+                marker.style.top = clampedTop + 'px';
+
+                if (inside) {
+                    marker.hidden = false;
+                    marker.classList.add('is-ready');
+                    marker.removeAttribute('tabindex');
+                } else {
+                    marker.hidden = true;
+                }
+            });
+            if (activeMarker) { closePopover(false); }
+        }
+
+        // Parses the text of the violation ("SELECTOR: ...", "ISSUE: ...") into sections
+        function parseTooltip(raw) {
+            // The text was serialized as HTML by the browser: restore entities and drop stray closing tags
+            var text = raw.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+                .replace(/ /g, ' ').replace(/(<\/[a-z0-9-]+>)+\s*$/i, '');
+            var info = { selector: '', impact: '', issue: '', description: '', groups: [] };
+            var group = null;
+            var last = null;
+            text.split('\n').forEach(function (line) {
+                var trimmed = line.trim();
+                if (!trimmed) return;
+                var field = /^(SELECTOR|IMPACT|ISSUE|DESCRIPTION):\s*(.*)$/.exec(trimmed);
+                var fix = /^FIX (ANY|ALL) OF THE FOLLOWING:?$/i.exec(trimmed);
+                if (field) {
+                    last = field[1].toLowerCase();
+                    info[last] = field[2];
+                } else if (fix) {
+                    group = { title: 'Fix ' + fix[1].toLowerCase() + ' of the following', items: [] };
+                    info.groups.push(group);
+                    last = null;
+                } else if (trimmed.charAt(0) === '•' && group) {
+                    group.items.push(trimmed.replace(/^•\s*/, ''));
+                } else if (last) {
+                    info[last] += ' ' + trimmed;
+                } else if (group && group.items.length) {
+                    group.items[group.items.length - 1] += ' ' + trimmed;
+                }
+            });
+            info.valid = !!(info.selector || info.issue);
+            return info;
+        }
+
+        function element(tag, className, text) {
+            var node = document.createElement(tag);
+            if (className) node.className = className;
+            if (text !== undefined) node.textContent = text;
+            return node;
+        }
+
+        function buildPopover(marker) {
+            var info = parseTooltip(marker.getAttribute('data-tooltip') || '');
+            popover.textContent = '';
+            popover.setAttribute('data-impact', marker.getAttribute('data-impact'));
+
+            var head = element('div', 'popover__head');
+            var badge = element('span', 'badge', (marker.getAttribute('data-impact') || '').toUpperCase());
+            var close = element('button', 'popover__close');
+            close.type = 'button';
+            close.setAttribute('aria-label', 'Close violation details');
+            close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+            close.addEventListener('click', function () { closePopover(true); });
+            head.appendChild(badge);
+            head.appendChild(close);
+            popover.appendChild(head);
+
+            if (!info.valid) {
+                popover.appendChild(element('p', 'popover__raw', marker.getAttribute('data-tooltip')));
+                return;
+            }
+            var issue = element('h3', 'popover__issue', info.issue);
+            issue.id = 'shot-popover-title';
+            popover.setAttribute('aria-labelledby', 'shot-popover-title');
+            popover.appendChild(issue);
+            if (info.selector) popover.appendChild(element('code', 'popover__selector', info.selector));
+            if (info.description) popover.appendChild(element('p', 'popover__text', info.description));
+            info.groups.forEach(function (group) {
+                popover.appendChild(element('p', 'popover__fix', group.title + ':'));
+                var list = element('ul', 'popover__list');
+                group.items.forEach(function (item) { list.appendChild(element('li', '', item)); });
+                popover.appendChild(list);
+            });
+        }
+
+        function placePopover(marker, point) {
+            var stageRect = stage.getBoundingClientRect();
+            var rect = marker.getBoundingClientRect();
+            var gap = 14;
+
+            // Anchor: the pointer, or the visible center of the marker (keyboard)
+            var anchorX, anchorY, anchorTop, anchorBottom;
+            if (point) {
+                anchorX = point.x; anchorY = point.y; anchorTop = point.y; anchorBottom = point.y;
+            } else {
+                anchorTop = Math.max(rect.top, 0);
+                anchorBottom = Math.min(rect.bottom, window.innerHeight);
+                anchorX = rect.left + rect.width / 2;
+                anchorY = (anchorTop + anchorBottom) / 2;
+            }
+
+            popover.hidden = false;
+            popover.style.visibility = 'hidden';
+            var popWidth = popover.offsetWidth;
+            var popHeight = popover.offsetHeight;
+
+            var spaceBelow = window.innerHeight - anchorBottom;
+            var below = spaceBelow >= popHeight + gap || spaceBelow >= anchorTop;
+            var top = below ? anchorBottom + gap : anchorTop - popHeight - gap;
+
+            var left = anchorX - popWidth / 2;
+            left = Math.max(stageRect.left + 8, Math.min(left, stageRect.right - popWidth - 8));
+            var arrow = Math.max(20, Math.min(anchorX - left, popWidth - 20));
+
+            popover.style.left = (left - stageRect.left) + 'px';
+            popover.style.top = (top - stageRect.top) + 'px';
+            popover.style.setProperty('--arrow-x', arrow + 'px');
+            popover.setAttribute('data-placement', below ? 'below' : 'above');
+            popover.style.visibility = '';
+        }
+
+        function openPopover(marker, point) {
+            if (activeMarker && activeMarker !== marker) { activeMarker.setAttribute('aria-expanded', 'false'); }
+            activeMarker = marker;
+            marker.setAttribute('aria-expanded', 'true');
+            buildPopover(marker);
+            placePopover(marker, point);
+            popover.focus({ preventScroll: true });
+        }
+
+        function closePopover(returnFocus) {
+            if (!activeMarker) return;
+            var marker = activeMarker;
+            marker.setAttribute('aria-expanded', 'false');
+            popover.hidden = true;
+            activeMarker = null;
+            if (returnFocus) marker.focus({ preventScroll: true });
+        }
+
+        markers.forEach(function (marker) {
+            marker.addEventListener('click', function (event) {
+                if (activeMarker === marker) { closePopover(false); return; }
+                // Keyboard activation reports a click at (0, 0)
+                var point = event.detail > 0 || event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : null;
+                openPopover(marker, point);
+            });
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && activeMarker) { closePopover(true); }
+        });
+        document.addEventListener('click', function (event) {
+            if (activeMarker && !event.target.closest('.marker') && !event.target.closest('#shot-popover')) { closePopover(false); }
+        });
+        document.addEventListener('focusin', function (event) {
+            if (activeMarker && !event.target.closest('.marker') && !event.target.closest('#shot-popover')) { closePopover(false); }
+        });
+
+        var timer;
+        function scheduleLayout() {
+            clearTimeout(timer);
+            timer = setTimeout(layoutMarkers, 16);
+        }
+        if (window.ResizeObserver) { new ResizeObserver(scheduleLayout).observe(image); }
+        else { window.addEventListener('resize', scheduleLayout); }
+        window.addEventListener('orientationchange', function () { setTimeout(layoutMarkers, 300); });
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(layoutMarkers, 100); });
+
+        if (image.complete && image.naturalWidth > 0) { layoutMarkers(); }
+        image.addEventListener('load', layoutMarkers);
+    })();
+`
+
+
+//*******************************************************************************
+// ICONS
+//*******************************************************************************
+
+const icons = {
+    chevron: '<svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+    expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9l5 5 5-5M7 4l5 5 5-5" transform="translate(0 4)"/></svg>',
+    collapse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15l5-5 5 5M7 20l5-5 5 5" transform="translate(0 -4)"/></svg>',
+    image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg>',
+    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
+    sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+    system: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+    logo: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="M5 9l7 1.5L19 9M12 10.5V15M9 21l3-6 3 6"/></svg>',
+    check: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg>'
+}
+
+
+//*******************************************************************************
+// REPORT BUILDER
+//*******************************************************************************
 
 /**
  * Builds the HTML report body for accessibility violations.
@@ -28,2451 +830,322 @@ const buildDetailedHtmlReportBody = (reportInfo, options) => {
     const { testResults, violations, accessibilityContext, accessibilityOptions, impactStyling, impactPriority } = reportInfo
     const { testSpec, testName, url, reportGeneratedOn, issuesScreenshotFilePath, overlayData = [] } = options
 
+    // Impacts that were part of the analysis (the others are reported as 'n/a')
+    const analyzedImpacts = impactPriority.filter((impact) => typeof testResults.testSummary[impact] === 'number')
+    const countOf = (impact) => testResults.testSummary[impact]
+    const totalViolations = analyzedImpacts.reduce((total, impact) => total + countOf(impact), 0)
+    const totalElements = violations
+        .filter((violation) => analyzedImpacts.includes(violation.impact))
+        .reduce((total, violation) => total + violation.nodes.length, 0)
+    const markersByImpact = (impact) => overlayData.filter((overlay) => overlay.impact === impact).length
+
     const fileBody = `<!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Wick-A11y Detailed Accessibility Report</title>
-        <style>
-            /* CSS Custom Properties for consistent theming - WCAG 2.2 AAA Compliant - Compact Layout */
-            :root {
-                --color-white: #ffffff;
-                --color-primary-blue: #f0f8ff;
-                --color-secondary-blue: #e6f3ff;
-                --color-primary-yellow: #fffbe0;
-                --color-border-light: #d1d5db;
-                --color-border-medium: #9ca3af;
-                --color-text-primary: #111827; /* WCAG AAA: Enhanced contrast 12.63:1 */
-                --color-text-secondary: #374151; /* WCAG AAA: Enhanced contrast 9.76:1 */
-                --color-text-link: #1e40af; /* WCAG AAA: Enhanced contrast 7.04:1 */
-                --color-text-link-hover: #1e3a8a; /* WCAG AAA: Enhanced contrast 8.59:1 */
-                --color-focus: #2563eb; /* WCAG AAA: Enhanced focus visibility */
-                --color-success: #065f46; /* WCAG AAA: 7.77:1 contrast */
-                --color-warning: #92400e; /* WCAG AAA: 7.04:1 contrast */
-                --color-error: #991b1b; /* WCAG AAA: 8.89:1 contrast */
-                --color-shadow: rgba(0, 0, 0, 0.1);
-                --color-shadow-hover: rgba(0, 0, 0, 0.25);
-                --font-family-primary: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
-                --font-size-base: 15px; /* Slightly smaller for compactness */
-                --font-size-small: 13px; /* Reduced but still readable */
-                --font-size-large: 17px; /* WCAG AAA: Large text for better readability */
-                --font-size-xlarge: 21px; /* More compact heading */
-                --font-size-xxlarge: 26px; /* Smaller main heading */
-                --spacing-xs: 6px; /* Tighter spacing */
-                --spacing-sm: 8px; /* Reduced */
-                --spacing-md: 12px; /* More compact */
-                --spacing-lg: 20px; /* Significantly reduced */
-                --spacing-xl: 24px; /* Compact but sufficient */
-                --spacing-xxl: 28px; /* WCAG AAA: Enhanced spacing options */
-                --border-radius: 6px; /* Slightly smaller radius */
-                --border-radius-lg: 8px; /* More compact */
-                --transition-fast: 0.15s ease;
-                --transition-normal: 0.25s ease;
-                --min-touch-size: 44px; /* WCAG AAA: Minimum touch target size - unchanged */
-            }
-
-            /* Reset and base styles */
-            * {
-                box-sizing: border-box;
-            }
-
-            html, body {
-                margin: 0;
-                padding: 0;
-                font-family: var(--font-family-primary);
-                font-size: var(--font-size-base);
-                line-height: 1.5; /* WCAG AAA: Improved line height for better readability */
-                color: var(--color-text-primary);
-                background-color: var(--color-white);
-                scroll-behavior: smooth;
-            }
-
-            /* Skip link for keyboard navigation */
-            .skip-link {
-                position: absolute;
-                top: -40px;
-                left: 6px;
-                background: var(--color-focus);
-                color: var(--color-white);
-                padding: var(--spacing-sm) var(--spacing-md);
-                text-decoration: none;
-                border-radius: var(--border-radius);
-                z-index: 1000000000000;
-                font-weight: 600;
-            }
-
-            .skip-link:focus {
-                top: 6px;
-            }
-
-            /* Main container - Compact Layout */
-            .container {
-                max-width: 1200px;
-                margin: 0 auto;
-                padding: var(--spacing-md) var(--spacing-lg); /* Reduced vertical padding */
-                background-color: var(--color-white);
-            }
-
-            @media (max-width: 768px) {
-                .container {
-                    padding: var(--spacing-sm) var(--spacing-md);
-                }
-            }
-
-            /* Header styles - Compact */
-            .header {
-                text-align: center;
-                color: var(--color-text-primary);
-                font-size: var(--font-size-xxlarge);
-                font-weight: 700;
-                margin: 0 0 var(--spacing-md) 0; /* Reduced bottom margin */
-                letter-spacing: -0.5px;
-            }
-
-            /* Control buttons - Compact */
-            .control-buttons {
-                display: flex;
-                justify-content: center;
-                gap: var(--spacing-xs); /* Tighter gap */
-                margin-bottom: var(--spacing-md); /* Reduced margin */
-                flex-wrap: wrap;
-            }
-
-            .control-button {
-                padding: var(--spacing-xs) var(--spacing-md); /* More compact padding */
-                min-height: var(--min-touch-size); /* WCAG AAA: Minimum touch size */
-                min-width: var(--min-touch-size);
-                background: linear-gradient(135deg, #e8f4fd 0%, #d1e9f8 100%);
-                border: 2px solid var(--color-border-light); /* WCAG AAA: Enhanced border visibility */
-                border-radius: var(--border-radius);
-                color: var(--color-text-primary);
-                font-size: var(--font-size-small); /* Smaller text for compactness */
-                font-weight: 600;
-                cursor: pointer;
-                transition: all var(--transition-fast);
-                text-decoration: none;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                gap: var(--spacing-xs); /* Tighter gap */
-            }
-
-            .control-button:hover {
-                background: linear-gradient(135deg, #d1e9f8 0%, #b8ddf3 100%);
-                border-color: var(--color-text-link);
-                transform: translateY(-1px);
-                box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
-            }
-
-            .control-button:focus {
-                background: linear-gradient(135deg, #d1e9f8 0%, #b8ddf3 100%);
-                border-color: var(--color-focus);
-                outline: 3px solid var(--color-focus); /* WCAG AAA: 3px minimum focus indicator */
-                outline-offset: 2px;
-                box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
-                transform: translateY(-1px);
-            }
-
-            .control-button__icon {
-                font-size: 0.9em;
-            }
-
-            /* Screenshot button - distinctive styling for image viewing */
-            .control-button--screenshot {
-                background: linear-gradient(135deg, #fefce8 0%, #fef3c7 100%);
-                border: 2px solid #d97706;
-                color: var(--color-text-primary);
-                font-weight: 700;
-                position: relative;
-            }
-
-            .control-button--screenshot:hover {
-                background: linear-gradient(135deg, #fef3c7 0%, #fed7aa 100%);
-                border-color: #c2410c;
-                box-shadow: 0 4px 12px rgba(217, 119, 6, 0.25);
-                transform: translateY(-1px);
-            }
-
-            .control-button--screenshot:focus {
-                background: linear-gradient(135deg, #fef3c7 0%, #fed7aa 100%);
-                border-color: #d97706;
-                outline: 3px solid #d97706;
-                outline-offset: 2px;
-                box-shadow: 0 4px 16px rgba(217, 119, 6, 0.3);
-                transform: translateY(-1px);
-            }
-
-            .control-button--screenshot:active {
-                transform: translateY(0px);
-                box-shadow: 0 2px 6px rgba(217, 119, 6, 0.2);
-            }
-
-            /* Scroll to top container - centered positioning - Compact */
-            .scroll-to-top-container {
-                display: flex;
-                justify-content: center;
-                margin-top: var(--spacing-lg); /* Reduced margin */
-                margin-bottom: var(--spacing-lg); /* Reduced margin */
-            }
-
-            /* Scroll to top button - distinctive blue styling */
-            .control-button--scroll-top {
-                background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-                border: 2px solid var(--color-border-light);
-                color: var(--color-text-primary);
-                font-weight: 700;
-                position: relative;
-            }
-
-            .control-button--scroll-top:hover {
-                background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
-                border-color: #1e40af;
-                box-shadow: 0 4px 12px rgba(29, 78, 216, 0.25);
-                transform: translateY(-1px);
-            }
-
-            .control-button--scroll-top:focus {
-                background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
-                border-color: #1d4ed8;
-                outline: 3px solid #1d4ed8;
-                outline-offset: 2px;
-                box-shadow: 0 4px 16px rgba(29, 78, 216, 0.3);
-                transform: translateY(-1px);
-            }
-
-            .control-button--scroll-top:active {
-                transform: translateY(0px);
-                box-shadow: 0 2px 6px rgba(29, 78, 216, 0.2);
-            }
-
-            /* Summary section wrapper - Compact */
-            .summary-wrapper {
-                border: 1px solid var(--color-border-light);
-                border-radius: var(--border-radius-lg);
-                background: var(--color-white);
-                margin-bottom: var(--spacing-md); /* Reduced margin */
-                box-shadow: 0 2px 8px var(--color-shadow);
-                transition: box-shadow var(--transition-normal);
-            }
-
-            .summary-wrapper:hover {
-                box-shadow: 0 4px 12px var(--color-shadow-hover);
-            }
-
-            .summary-wrapper[open] {
-                box-shadow: 0 4px 12px var(--color-shadow-hover);
-            }
-
-            .summary-wrapper__toggle {
-                width: 100%;
-                padding: var(--spacing-xs) var(--spacing-sm); /* More compact padding */
-                background: linear-gradient(135deg, #e8f4fd 0%, #d1e9f8 100%);
-                border: none;
-                border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
-                cursor: pointer;
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                font-size: var(--font-size-base); /* Smaller font for compactness */
-                font-weight: 600;
-                color: var(--color-text-primary);
-                transition: background-color var(--transition-fast);
-                list-style: none;
-            }
-
-            .summary-wrapper__toggle::-webkit-details-marker {
-                display: none;
-            }
-
-            .summary-wrapper__toggle:hover {
-                background: linear-gradient(135deg, #d1e9f8 0%, #b8ddf3 100%);
-                outline: 2px solid var(--color-text-link);
-                outline-offset: -2px;
-            }
-
-            .summary-wrapper__toggle:focus {
-                background: linear-gradient(135deg, #d1e9f8 0%, #b8ddf3 100%);
-                outline: 3px solid var(--color-focus);
-                outline-offset: 2px;
-            }
-
-            /* Fix rounded corners when collapsed */
-            .summary-wrapper:not([open]) .summary-wrapper__toggle {
-                border-radius: var(--border-radius-lg);
-            }
-
-            .summary-wrapper__icon {
-                transition: transform var(--transition-fast);
-                font-size: 0.8em;
-            }
-
-            .summary-wrapper[open] .summary-wrapper__icon {
-                transform: rotate(90deg);
-            }
-
-            /* Horizontal summary grid layout - Compact */
-            .summary-grid {
-                display: grid;
-                grid-template-columns: 2fr 1.3fr 1fr;
-                gap: var(--spacing-xs); /* Tighter gap */
-                padding: var(--spacing-xs) var(--spacing-sm); /* More compact padding */
-            }
-
-            @media (max-width: 1024px) {
-                .summary-grid {
-                    grid-template-columns: 1fr;
-                    gap: var(--spacing-xs);
-                    padding: var(--spacing-xs); /* Compact mobile padding */
-                }
-            }
-
-            /* Collapsible summary sections */
-            .summary-section {
-                border: 1px solid var(--color-border-light);
-                border-radius: var(--border-radius-lg);
-                background: var(--color-white);
-                box-shadow: 0 2px 8px var(--color-shadow);
-                transition: box-shadow var(--transition-normal);
-            }
-
-            .summary-section:hover {
-                box-shadow: 0 4px 12px var(--color-shadow-hover);
-            }
-
-            .summary-section[open] {
-                box-shadow: 0 4px 12px var(--color-shadow-hover);
-            }
-
-            .summary-section__toggle {
-                width: 100%;
-                padding: var(--spacing-xs); /* More compact padding */
-                background: linear-gradient(135deg, #e8f4fd 0%, #d1e9f8 100%);
-                border: none;
-                border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
-                cursor: pointer;
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                font-size: var(--font-size-small); /* Smaller font for compactness */
-                font-weight: 600;
-                color: var(--color-text-primary);
-                transition: background-color var(--transition-fast);
-                list-style: none;
-            }
-
-            .summary-section__toggle::-webkit-details-marker {
-                display: none;
-            }
-
-            .summary-section__toggle:hover {
-                background: linear-gradient(135deg, #d1e9f8 0%, #b8ddf3 100%);
-            }
-
-            .summary-section__toggle:focus {
-                background: linear-gradient(135deg, #d1e9f8 0%, #b8ddf3 100%);
-                outline: 3px solid var(--color-focus); /* WCAG AAA: Enhanced focus indicator */
-                outline-offset: 2px;
-                box-shadow: 0 0 0 1px var(--color-focus);
-            }
-
-            /* Fix rounded corners when collapsed */
-            .summary-section:not([open]) .summary-section__toggle {
-                border-radius: var(--border-radius-lg);
-            }
-
-            .summary-section__icon {
-                transition: transform var(--transition-fast);
-                font-size: 0.8em;
-            }
-
-            .summary-section[open] .summary-section__icon {
-                transform: rotate(90deg);
-            }
-
-            /* Static header for non-expandable summary sections - Compact */
-            .summary-section__header {
-                padding: var(--spacing-xs); /* More compact padding */
-                background: linear-gradient(135deg, #e8f4fd 0%, #d1e9f8 100%);
-                border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
-                // font-size: var(--font-size-small); /* Smaller font for compactness */
-                font-weight: 600;
-                color: var(--color-text-primary);
-            }
-
-            .summary-section__content {
-                padding: var(--spacing-xs) var(--spacing-sm); /* More compact padding */
-            }
-
-            /* Configuration item 2-line layout - Compact */
-            .config-item {
-                display: flex;
-                flex-direction: column;
-                gap: 2px; /* Tighter gap between label and value */
-                margin-bottom: var(--spacing-xs); /* Reduced margin */
-            }
-
-            .config-item:last-child {
-                margin-bottom: 0;
-            }
-
-            .config-item__label {
-                font-weight: 600;
-                color: var(--color-text-primary);
-                font-size: var(--font-size-base);
-            }
-
-            .config-item__value {
-                color: var(--color-text-secondary);
-                word-break: break-word;
-                font-size: var(--font-size-base);
-            }
-
-            /* Legacy card layout - keep for backward compatibility */
-            .card-grid {
-                display: grid;
-                grid-template-columns: 1fr 1fr;
-                gap: var(--spacing-lg);
-                margin-bottom: var(--spacing-xl);
-            }
-
-            @media (max-width: 768px) {
-                .card-grid {
-                    grid-template-columns: 1fr;
-                    gap: var(--spacing-md);
-                }
-            }
-
-            .card {
-                background: var(--color-white);
-                border: 1px solid var(--color-border-light);
-                border-radius: var(--border-radius-lg);
-                padding: var(--spacing-sm);
-                box-shadow: 0 2px 8px var(--color-shadow);
-                transition: box-shadow var(--transition-normal), transform var(--transition-fast);
-            }
-
-            .card:hover {
-                box-shadow: 0 6px 20px var(--color-shadow-hover);
-                transform: translateY(-2px);
-            }
-
-            .card--blue {
-                background: linear-gradient(135deg, var(--color-primary-blue) 0%, var(--color-secondary-blue) 100%);
-            }
-
-            .card--yellow {
-                background: linear-gradient(135deg, var(--color-primary-yellow) 0%, #fef8e0 100%);
-            }
-
-            .card--full-width {
-                grid-column: 1 / -1;
-            }
-
-            /* Card headers */
-            .card__header {
-                font-size: var(--font-size-large);
-                font-weight: 600;
-                margin: 0 0 var(--spacing-md) 0;
-                color: var(--color-text-primary);
-                border-bottom: 2px solid var(--color-border-light);
-                padding-bottom: var(--spacing-sm);
-            }
-
-            /* Summary items - Compact */
-            .summary-item {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                margin-bottom: var(--spacing-xs); /* Reduced margin */
-                font-size: var(--font-size-base); /* Smaller font */
-                line-height: 1.4; /* Slightly tighter line height but still accessible */
-            }
-
-            .summary-item:last-child {
-                margin-bottom: 0;
-            }
-
-            .summary-item__label {
-                font-weight: 600;
-                margin-right: var(--spacing-xs);
-                color: var(--color-text-primary);
-                min-width: 60px; /* Reduced width for compactness */
-            }
-
-            .summary-item__value {
-                color: var(--color-text-secondary);
-                word-break: break-word;
-            }
-
-            /* Impact severity indicators - Compact */
-            .impact-indicator {
-                display: flex;
-                align-items: center;
-                margin-bottom: var(--spacing-xs); /* Reduced margin */
-                padding: 2px var(--spacing-xs); /* More compact padding */
-                border-radius: var(--border-radius);
-                background: rgba(255, 255, 255, 0.7);
-                border: 1px solid var(--color-border-light);
-                transition: background-color var(--transition-fast);
-            }
-
-            .impact-indicator:hover {
-                background: rgba(255, 255, 255, 0.9);
-            }
-
-            .impact-indicator__icon {
-                margin-right: var(--spacing-xs); /* Reduced margin */
-                font-size: var(--font-size-base); /* Smaller icon */
-            }
-
-            .impact-indicator__label {
-                font-weight: 600;
-                margin-right: var(--spacing-xs);
-                text-transform: uppercase;
-                font-size: var(--font-size-base);
-                letter-spacing: 0.5px;
-            }
-
-            .impact-indicator__count {
-                color: var(--color-text-secondary);
-                font-weight: 500;
-                font-size: var(--font-size-base);
-            }
-
-            /* Severity navigation links */
-            .severity-link {
-                color: inherit;
-                text-decoration: none;
-                text-transform: uppercase;
-                font-weight: 600;
-                border-bottom: 2px solid transparent;
-                transition: all var(--transition-normal);
-                padding: var(--spacing-xs) var(--spacing-sm);
-                display: inline-block;
-                position: relative;
-                border-radius: var(--border-radius);
-                cursor: pointer;
-            }
-
-            .severity-link:hover {
-                color: var(--color-text-link);
-                border-bottom-color: var(--color-text-link);
-                text-decoration: none;
-                background: rgba(30, 64, 175, 0.1);
-                transform: translateY(-1px);
-                box-shadow: 0 2px 8px rgba(30, 64, 175, 0.15);
-            }
-
-            .severity-link:focus {
-                outline: 3px solid var(--color-focus); /* WCAG AAA: Enhanced focus indicator */
-                outline-offset: 2px;
-                border-radius: var(--border-radius);
-                color: var(--color-text-link);
-                border-bottom-color: var(--color-text-link);
-                text-decoration: none;
-                background: rgba(30, 64, 175, 0.1);
-                transform: translateY(-1px);
-                box-shadow: 0 2px 8px rgba(30, 64, 175, 0.15);
-            }
-
-            .severity-link:active {
-                transform: translateY(0px);
-                box-shadow: 0 1px 4px rgba(30, 64, 175, 0.1);
-            }
-
-            /* Links */
-            a {
-                color: var(--color-text-link);
-                text-decoration: underline;
-                transition: color var(--transition-fast);
-            }
-
-            a:hover {
-                color: var(--color-text-link-hover);
-            }
-
-            a:focus {
-                outline: 3px solid var(--color-focus); /* WCAG AAA: Enhanced focus indicator */
-                outline-offset: 3px;
-                border-radius: 3px;
-                background: rgba(37, 99, 235, 0.1); /* WCAG AAA: Enhanced focus background */
-            }
-
-            /* Tooltip improvements with smart positioning */
-            .tooltip {
-                position: relative;
-                display: inline;
-                cursor: help;
-                border-bottom: 1px dotted var(--color-text-link);
-                color: var(--color-text-link);
-                transition: color var(--transition-fast);
-            }
-
-            .tooltip:hover,
-            .tooltip:focus {
-                color: var(--color-text-link-hover);
-                border-bottom-color: var(--color-text-link-hover);
-            }
-
-            .tooltip:focus {
-                outline: 3px solid var(--color-focus); /* WCAG AAA: Enhanced focus indicator */
-                outline-offset: 2px;
-                border-radius: 3px;
-                background: rgba(37, 99, 235, 0.1);
-            }
-
-            .tooltip__content {
-                visibility: hidden;
-                opacity: 0;
-                position: absolute;
-                bottom: 125%;
-                left: 50%;
-                transform: translateX(-50%);
-                width: max-content;
-                max-width: 500px;
-                background: var(--color-text-primary);
-                color: var(--color-white);
-                padding: var(--spacing-sm) var(--spacing-md);
-                border-radius: var(--border-radius);
-                font-size: var(--font-size-small);
-                line-height: 1.4;
-                text-align: left;
-                z-index: 1000000000000;
-                transition: opacity var(--transition-normal), visibility var(--transition-normal);
-                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-                /* Ensure consistent paragraph and text formatting */
-                font-family: var(--font-family-primary);
-                font-weight: 400;
-                letter-spacing: normal;
-                word-spacing: normal;
-                text-transform: none;
-            }
-
-            /* Consistent paragraph spacing within tooltips for both sections */
-            .tooltip__content br {
-                line-height: 1.4;
-                margin: var(--spacing-xs) 0;
-            }
-
-            /* Ensure consistent text formatting within tooltips */
-            .tooltip__content p {
-                margin: var(--spacing-xs) 0;
-                font-size: var(--font-size-small);
-                line-height: 1.4;
-                font-weight: 400;
-            }
-
-            .tooltip__content p:first-child {
-                margin-top: 0;
-            }
-
-            .tooltip__content p:last-child {
-                margin-bottom: 0;
-            }
-
-            /* Analysis Configuration tooltips - narrower and positioned to the left */
-            .card--yellow .tooltip__content {
-                max-width: 300px;
-                left: 0;
-                transform: translateX(0);
-                /* Ensure consistent font and paragraph styling */
-                font-family: var(--font-family-primary);
-                font-size: var(--font-size-small);
-                line-height: 1.4;
-                font-weight: 400;
-            }
-
-            .card--yellow .tooltip__content::after {
-                left: 20px;
-                transform: translateX(0);
-            }
-
-            /* Mobile layout: all tooltips anchored to the left when cards are stacked */
-            @media (max-width: 1024px) {
-                .summary-section:nth-child(2) .tooltip__content, /* Analysis Configuration */
-                .summary-section:nth-child(3) .tooltip__content  /* Violations Summary */
-                {
-                    left: 0;
-                    transform: translateX(0);
-                    max-width: 300px;
-                    /* Ensure consistent font and paragraph styling */
-                    font-family: var(--font-family-primary);
-                    font-size: var(--font-size-small);
-                    line-height: 1.4;
-                    font-weight: 400;
-                }
-
-                .summary-section:nth-child(2) .tooltip__content::after, /* Analysis Configuration */
-                .summary-section:nth-child(3) .tooltip__content::after  /* Violations Summary */
-                {
-                    left: 20px;
-                    transform: translateX(0);
-                }
-            }
-
-            /* Desktop layout: Violations Summary tooltips anchored to the right */
-            @media (min-width: 1025px) {
-                .summary-section:nth-child(3) .tooltip__content /* Violations Summary */
-                {
-                    left: auto;
-                    right: 0;
-                    transform: translateX(0);
-                    max-width: 400px;
-                    /* Ensure consistent font and paragraph styling */
-                    font-family: var(--font-family-primary);
-                    font-size: var(--font-size-small);
-                    line-height: 1.4;
-                    font-weight: 400;
-                }
-
-                .summary-section:nth-child(3) .tooltip__content::after /* Violations Summary */
-                {
-                    left: auto;
-                    right: 20px;
-                    transform: translateX(0);
-                }
-            }
-
-            /* Smart positioning for tooltips near viewport edges */
-            .tooltip--left .tooltip__content {
-                left: 0;
-                transform: translateX(0);
-            }
-
-            .tooltip--right .tooltip__content {
-                left: auto;
-                right: 0;
-                transform: translateX(0);
-            }
-
-            .tooltip--bottom .tooltip__content {
-                bottom: auto;
-                top: 125%;
-            }
-
-            .tooltip__content::after {
-                content: "";
-                position: absolute;
-                top: 100%;
-                left: 50%;
-                transform: translateX(-50%);
-                border: 6px solid transparent;
-                border-top-color: var(--color-text-primary);
-            }
-
-            .tooltip--left .tooltip__content::after {
-                left: 20px;
-                transform: translateX(0);
-            }
-
-            .tooltip--right .tooltip__content::after {
-                left: auto;
-                right: 20px;
-                transform: translateX(0);
-            }
-
-            .tooltip--bottom .tooltip__content::after {
-                top: -6px;
-                border-top-color: transparent;
-                border-bottom-color: var(--color-text-primary);
-            }
-
-            .tooltip:hover .tooltip__content,
-            .tooltip:focus .tooltip__content {
-                visibility: visible;
-                opacity: 1;
-            }
-
-            /* Violations section - Compact */
-            .violations-section {
-                margin-top: var(--spacing-md); /* Reduced margin */
-            }
-
-            /* Severity-based violation sections - Compact */
-            .severity-section {
-                border: 1px solid var(--color-border-light);
-                border-radius: var(--border-radius-lg);
-                background: var(--color-white);
-                margin-bottom: var(--spacing-xl);
-                box-shadow: 0 2px 8px var(--color-shadow);
-                transition: box-shadow var(--transition-normal);
-            }
-
-            .severity-section:hover {
-                box-shadow: 0 4px 12px var(--color-shadow-hover);
-            }
-
-            .severity-section[open] {
-                box-shadow: 0 4px 12px var(--color-shadow-hover);
-            }
-
-            .severity-section__toggle {
-                width: 100%;
-                padding: var(--spacing-xs) var(--spacing-sm); /* More compact padding */
-                border: none;
-                border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
-                cursor: pointer;
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                font-size: var(--font-size-base); /* Smaller font for compactness */
-                font-weight: 600;
-                color: var(--color-text-primary);
-                transition: background-color var(--transition-fast);
-                list-style: none;
-            }
-
-            .severity-section__toggle::-webkit-details-marker {
-                display: none;
-            }
-
-            .severity-section__toggle:hover {
-                filter: brightness(0.95);
-            }
-
-            .severity-section__toggle:focus {
-                outline: 3px solid var(--color-focus); /* WCAG AAA: Enhanced focus indicator */
-                outline-offset: 2px;
-                box-shadow: 0 0 0 1px var(--color-focus);
-            }
-
-            /* Fix rounded corners when collapsed */
-            .severity-section:not([open]) .severity-section__toggle {
-                border-radius: var(--border-radius-lg);
-            }
-
-             .severity-section--critical .severity-section__toggle {
-                 background: linear-gradient(135deg, #fed7d7 0%, #fecaca 100%);
-                 border-left: 6px solid #dc2626;
-             }
-
-             .severity-section--serious .severity-section__toggle {
-                 background: linear-gradient(135deg, #fed7aa 0%, #fdba74 100%);
-                 border-left: 6px solid #ea580c;
-             }
-
-             .severity-section--moderate .severity-section__toggle {
-                 background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); 
-                 border-left: 6px solid #d97706;
-             }
-
-             .severity-section--minor .severity-section__toggle {
-                 background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
-                 border-left: 6px solid #2563eb;
-             }
-
-            
-            .severity-section--critical .severity-section__toggle:hover {
-                outline: 3px solid #dc2626;
-                outline-offset: -2px;
-            }
-
-            .severity-section--serious .severity-section__toggle:hover {
-                outline: 3px solid #ea580c;
-                outline-offset: -2px;
-            }
-
-            .severity-section--moderate .severity-section__toggle:hover {
-                outline: 3px solid #d97706;
-                outline-offset: -2px;
-            }
-
-            .severity-section--minor .severity-section__toggle:hover {
-                outline: 3px solid #2563eb;
-                outline-offset: -2px;
-            }
-
-            .severity-section__icon {
-                transition: transform var(--transition-fast);
-                font-size: 0.8em;
-                margin-left: var(--spacing-xs);
-            }
-
-            .severity-section[open] .severity-section__icon {
-                transform: rotate(90deg);
-            }
-
-             .severity-section__content {
-                 padding: var(--spacing-xs) var(--spacing-sm); /* More compact padding */
-                 border-radius: 0 0 var(--border-radius-lg) var(--border-radius-lg);
-                 margin: 0;
-             }
-             
-             /* Severity-specific content styling with proper rounded corners */
-             .severity-section--critical .severity-section__content {
-                 background: linear-gradient(135deg, #fffafa 0%, #fffefe 100%);
-                 border-left: 6px solid #dc2626;
-                 border-radius: 0 0 var(--border-radius-lg) var(--border-radius-lg);
-             }
-
-             .severity-section--serious .severity-section__content {
-                 background: linear-gradient(135deg, #fffaf3 0%, #fff5e6 100%);
-                 border-left: 6px solid #ea580c;
-                 border-radius: 0 0 var(--border-radius-lg) var(--border-radius-lg);
-             }
-
-             .severity-section--moderate .severity-section__content {
-                 background: linear-gradient(135deg, #fffefb 0%, #fffde7 100%);
-                 border-left: 6px solid #d97706;
-                 border-radius: 0 0 var(--border-radius-lg) var(--border-radius-lg);
-             }
-
-             .severity-section--minor .severity-section__content {
-                 background: linear-gradient(135deg, #f8fbff 0%, #f3f8fe 100%);
-                 border-left: 6px solid #2563eb;
-                 border-radius: 0 0 var(--border-radius-lg) var(--border-radius-lg);
-             }
-
-            .violations-title {
-                font-size: var(--font-size-xlarge);
-                font-weight: 700;
-                margin: 0 0 var(--spacing-lg) 0;
-                color: var(--color-text-primary);
-                text-align: center;
-            }
-
-            .violations-list {
-                list-style: none;
-                padding: 0;
-                margin: 0;
-            }
-
-            .violation-card {
-                background: var(--color-white);
-                border: 1px solid var(--color-border-light);
-                border-radius: var(--border-radius-lg);
-                margin-bottom: var(--spacing-md); /* Reduced margin */
-                box-shadow: 0 2px 8px var(--color-shadow);
-                overflow: hidden;
-                transition: box-shadow var(--transition-normal), transform var(--transition-fast);
-            }
-
-            .violation-card:hover {
-                box-shadow: 0 6px 24px var(--color-shadow-hover);
-                transform: translateY(-2px);
-            }
-
-            .violation-card__header {
-                padding: var(--spacing-xs) var(--spacing-sm); /* More compact padding */
-                background: linear-gradient(135deg, var(--color-primary-blue) 0%, var(--color-secondary-blue) 100%);
-                border-bottom: 1px solid var(--color-border-light);
-            }
-
-            .violation-card__title {
-                font-size: var(--font-size-base); /* Smaller font for compactness */
-                font-weight: 600;
-                margin: 0 0 var(--spacing-xs) 0; /* Reduced margin */
-                color: var(--color-text-primary);
-                display: flex;
-                align-items: center;
-                flex-wrap: wrap;
-                gap: var(--spacing-xs); /* Tighter gap */
-            }
-
-            .violation-card__impact {
-                background: rgba(255, 255, 255, 0.9);
-                padding: var(--spacing-xs) var(--spacing-sm);
-                border-radius: var(--border-radius);
-                font-size: var(--font-size-small);
-                font-weight: 600;
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-                display: flex;
-                align-items: center;
-                gap: var(--spacing-xs);
-            }
-
-            .violation-card__rule-id {
-                font-style: italic;
-                color: var(--color-text-secondary);
-                font-weight: 400;
-            }
-
-            .violation-card__meta {
-                display: flex;
-                flex-wrap: wrap;
-                gap: var(--spacing-sm); /* Reduced gap */
-                align-items: center;
-                margin-top: var(--spacing-xs); /* Reduced margin */
-            }
-
-            .violation-card__link {
-                display: inline-flex;
-                align-items: center;
-                padding: var(--spacing-xs) var(--spacing-md);
-                background: var(--color-white);
-                border: 1px solid var(--color-text-link);
-                border-radius: var(--border-radius);
-                text-decoration: none;
-                font-size: var(--font-size-small);
-                font-weight: 500;
-                transition: all var(--transition-fast);
-            }
-
-            .violation-card__link:hover {
-                background: var(--color-text-link);
-                color: var(--color-white);
-                transform: translateY(-1px);
-            }
-
-            .violation-card__tags {
-                font-size: var(--font-size-small);
-                color: var(--color-text-secondary);
-                font-weight: 500;
-            }
-
-            .violation-card__content {
-                padding: var(--spacing-xs) var(--spacing-sm); /* More compact padding */
-            }
-
-
-            .affected-elements {
-                list-style: none;
-                padding: 0 var(--spacing-xs) 0 var(--spacing-xs); /* More compact padding */
-                margin: 0;
-                display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); /* Slightly smaller min width */
-                gap: var(--spacing-xs); /* Tighter gap */
-            }
-
-            .violation-card__content h4 {
-                padding: 0 var(--spacing-xs) 0 var(--spacing-xs); /* More compact padding */
-                margin-bottom: var(--spacing-xs); /* Reduced margin */
-                font-size: var(--font-size-base); /* Smaller font */
-            }
-
-            @media (min-width: 1200px) {
-                .affected-elements {
-                    grid-template-columns: 1fr 1fr 1fr;
-                }
-            }
-
-            @media (max-width: 768px) {
-                .affected-elements {
-                    grid-template-columns: 1fr;
-                }
-            }
-
-            .affected-element {
-                background: var(--color-primary-yellow);
-                border: 1px solid var(--color-border-light);
-                border-radius: var(--border-radius);
-                padding: var(--spacing-xs); /* More compact padding */
-                transition: background-color var(--transition-fast);
-            }
-
-            .affected-element:hover {
-                background: #fef6d0;
-            }
-
-            .affected-element__header {
-                display: flex;
-                align-items: center;
-                gap: var(--spacing-xs); /* Tighter gap */
-                margin-bottom: var(--spacing-xs); /* Reduced margin */
-                font-weight: 600;
-                font-size: var(--font-size-small);
-                color: var(--color-text-primary);
-            }
-
-             /* Affected element expandable details container - Compact */
-             .affected-element__details {
-                 width: 100%;
-                 margin-bottom: var(--spacing-xs); /* Reduced spacing between collapsed elements */
-             }
-
-             /* Remove margin when expanded since expandable content has its own margin */
-             .affected-element__details[open] {
-                 margin-bottom: 0;
-             }
-
-             /* Selector with integrated toggle control */
-             .affected-element__selector-toggle {
-                 width: 100%;
-                 display: flex;
-                 align-items: flex-start; /* Align to top instead of center */
-                 justify-content: space-between;
-                 padding: var(--spacing-xs) var(--spacing-sm);
-                 background: rgba(255, 255, 255, 0.8);
-                 border: 1px solid var(--color-border-light);
-                 border-radius: var(--border-radius);
-                 cursor: pointer;
-                 font-size: var(--font-size-small);
-                 color: var(--color-text-primary);
-                 transition: all var(--transition-fast);
-                 list-style: none;
-                 margin-bottom: 0; /* Remove spacing */
-                 min-height: var(--min-touch-size); /* WCAG AAA: Minimum touch target */
-             }
-
-             /* When expanded, selector should have rounded top corners only */
-             .affected-element__details[open] .affected-element__selector-toggle {
-                 border-radius: var(--border-radius) var(--border-radius) 0 0;
-                 border-bottom: none;
-             }
-
-             /* When collapsed, selector should have rounded corners on all sides */
-             .affected-element__details:not([open]) .affected-element__selector-toggle {
-                 border-radius: var(--border-radius);
-             }
-
-             .affected-element__selector-toggle::-webkit-details-marker {
-                 display: none;
-             }
-
-             .affected-element__selector-toggle::marker {
-                 display: none;
-             }
-
-             .affected-element__selector-toggle:hover {
-                 background: rgba(255, 255, 255, 1);
-                 border-color: var(--color-text-link);
-                 box-shadow: 0 2px 4px rgba(30, 64, 175, 0.1);
-             }
-
-             .affected-element__selector-toggle:focus {
-                 outline: 3px solid var(--color-focus); /* WCAG AAA: Enhanced focus indicator */
-                 outline-offset: 2px;
-                 background: rgba(255, 255, 255, 1);
-                 border-color: var(--color-focus);
-                 box-shadow: 0 2px 8px rgba(37, 99, 235, 0.2);
-             }
-
-             /* Selector text with monospace font */
-             .affected-element__selector-text {
-                 font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-                 flex: 1;
-                 word-break: break-all;
-                 text-align: left;
-                 margin-right: var(--spacing-sm);
-                 line-height: 1.4; /* Consistent line height for multi-line selectors */
-             }
-
-             /* Toggle control on the right */
-             .affected-element__toggle-control {
-                 display: flex;
-                 align-items: center;
-                 gap: var(--spacing-xs);
-                 font-size: var(--font-size-small);
-                 color: var(--color-text-link);
-                 font-weight: 500;
-                 flex-shrink: 0;
-                 line-height: 1.2; /* Match selector text line height for perfect alignment */
-                 padding-top: 2px; /* Fine-tune alignment with first line of text */
-             }
-
-             /* Toggle icon with rotation animation */
-             .affected-element__toggle-icon {
-                 font-size: 12px;
-                 transition: transform var(--transition-fast);
-                 color: var(--color-text-link);
-                 display: inline-block;
-             }
-
-             .affected-element__details[open] .affected-element__toggle-icon {
-                 transform: rotate(90deg);
-             }
-
-             /* Toggle label */
-             .affected-element__toggle-label {
-                 font-size: var(--font-size-small);
-                 font-weight: 500;
-                 color: var(--color-text-link);
-             }
-
-             /* Expandable content - Compact */
-             .affected-element__expandable-content {
-                 padding: var(--spacing-xs); /* More compact padding */
-                 background: linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.5) 100%);
-                 border: 1px solid var(--color-border-light);
-                 border-top: 2px solid rgba(30, 64, 175, 0.1); /* Stylish visual separator */
-                 border-radius: 0 0 var(--border-radius) var(--border-radius);
-                 font-size: var(--font-size-small);
-                 line-height: 1.4; /* Slightly tighter line height but still accessible */
-                 color: var(--color-text-secondary);
-                 margin-bottom: var(--spacing-xs); /* Reduced bottom margin for spacing between elements */
-                 position: relative;
-             }
-
-             /* Optional: Add a subtle decorative element */
-             .affected-element__expandable-content::before {
-                 content: "";
-                 position: absolute;
-                 top: 0;
-                 left: var(--spacing-sm);
-                 right: var(--spacing-sm);
-                 height: 1px;
-                 background: linear-gradient(90deg, transparent 0%, rgba(30, 64, 175, 0.2) 50%, transparent 100%);
-                 pointer-events: none;
-             }
-
-             /* Legacy expandable styles for other components */
-             .expandable {
-                 border: 1px solid var(--color-border-light);
-                 border-radius: var(--border-radius);
-                 background: rgba(255, 255, 255, 0.9);
-                 margin-top: var(--spacing-sm);
-             }
-
-             .expandable__toggle {
-                 width: 100%;
-                 padding: var(--spacing-sm);
-                 background: none;
-                 cursor: pointer;
-                 display: flex;
-                 align-items: center;
-                 gap: var(--spacing-xs);
-                 font-size: var(--font-size-small);
-                 font-weight: 500;
-                 color: var(--color-text-primary);
-                 transition: background-color var(--transition-fast);
-                 list-style: none;
-             }
-
-             .expandable__toggle::-webkit-details-marker {
-                 display: none;
-             }
-
-             .expandable__toggle::marker {
-                 display: none;
-             }
-
-             .expandable__toggle:hover {
-                 background: rgba(0, 0, 0, 0.05);
-             }
-
-             .expandable__toggle:focus {
-                 outline: 3px solid var(--color-focus); /* WCAG AAA: Enhanced focus indicator */
-                 outline-offset: 2px;
-                 background: rgba(37, 99, 235, 0.1);
-                 box-shadow: 0 0 0 1px var(--color-focus);
-             }
-
-             /* Fix rounded corners when collapsed */
-             .expandable:not([open]) .expandable__toggle {
-                 border-radius: var(--border-radius);
-             }
-
-             .expandable__icon {
-                 font-size: 12px;
-                 transition: transform var(--transition-fast);
-                 color: var(--color-text-link);
-                 display: inline-block;
-             }
-
-             .expandable[open] .expandable__icon {
-                 transform: rotate(90deg);
-             }
-
-             .expandable__content {
-                 padding: 0 var(--spacing-sm) var(--spacing-sm) var(--spacing-sm);
-                 border-top: 1px solid var(--color-border-light);
-                 background: rgba(255, 255, 255, 0.5);
-                 font-size: var(--font-size-small);
-                 line-height: 1.5;
-                 color: var(--color-text-secondary);
-             }
-
-            /* Screenshot section - Compact */
-            .screenshot-section {
-                margin-top: var(--spacing-xxl); /* Reduced margin */
-                text-align: center;
-            }
-
-            .screenshot-title {
-                font-size: var(--font-size-xlarge); /* Smaller font for compactness */
-                font-weight: 700;
-                margin: 0 0 var(--spacing-md) 0; /* Reduced margin */
-                color: var(--color-text-primary);
-            }
-
-            /* Mobile responsive adjustments for screenshot section - Compact */
-            @media (max-width: 768px) {
-                .screenshot-section {
-                    margin-top: var(--spacing-md); /* More compact */
-                    text-align: center;
-                }
-                
-                .screenshot-title {
-                    font-size: var(--font-size-base); /* Smaller for mobile compactness */
-                    margin: 0 0 var(--spacing-sm) 0; /* Reduced margin */
-                    line-height: 1.4; /* WCAG 2.2 AAA: Better line height for readability */
-                }
-            }
-
-            @media (max-width: 480px) {
-                .screenshot-section {
-                    margin-top: var(--spacing-sm); /* Very compact for small screens */
-                }
-                
-                .screenshot-title {
-                    font-size: var(--font-size-small); /* Smaller font */
-                    font-weight: 600;
-                    margin: 0 0 var(--spacing-xs) 0; /* Minimal margin */
-                    padding: 0 var(--spacing-xs); /* Prevent text from touching edges */
-                }
-            }
-
-            .screenshot-container {
-                display: block;
-                width: 100%;
-                max-width: 1200px;
-                margin: 0 auto;
-                border-radius: var(--border-radius-lg);
-                overflow: hidden;
-                box-shadow: 0 8px 32px var(--color-shadow);
-                transition: transform var(--transition-normal);
-            }
-
-            /* Desktop hover effect */
-            @media (hover: hover) and (pointer: fine) {
-                .screenshot-container:hover {
-                    transform: scale(1.02);
-                }
-            }
-
-            /* Mobile responsive adjustments */
-            @media (max-width: 768px) {
-                .screenshot-container {
-                    margin: 0 auto;
-                    border-radius: var(--border-radius);
-                    box-shadow: 0 4px 16px var(--color-shadow);
-                }
-            }
-
-            @media (max-width: 480px) {
-                .screenshot-container {
-                    border-radius: var(--border-radius);
-                    box-shadow: 0 2px 8px var(--color-shadow);
-                }
-            }
-
-            .screenshot-image {
-                width: 100%;
-                height: auto;
-                display: block;
-                border: 2px solid var(--color-border-medium);
-            }
-
-            /* Interactive overlay styles for screenshot */
-
-            .screenshot-overlay svg {
-                width: 100%;
-                height: 100%;
-                border-radius: 10px;
-                position: absolute;
-                transform: translateX(-50%);
-            }
-
-            .screenshot-overlay rect {
-                width: 100%;
-                height: 100%;
-                border-radius: 10px;
-                transition: all var(--transition-fast);
-            }
-
-            /* Severity-specific overlay styles */
-            .screenshot-overlay--critical rect {
-                fill: #DE071B;
-                fill-opacity: 0;
-                stroke: none;
-                stroke-width: 0;
-            }
-
-            .screenshot-overlay--serious rect {
-                fill: #FFA66A;
-                fill-opacity: 0;
-                stroke: none;
-                stroke-width: 0;
-            }
-
-            .screenshot-overlay--moderate rect {
-                fill: #ECDE05;
-                fill-opacity: 0;
-                stroke: none;
-                stroke-width: 0;
-            }
-
-            .screenshot-overlay--minor rect {
-                fill: #4598FF;
-                fill-opacity: 0;
-                stroke: none;
-                stroke-width: 0;
-            }
-
-            /* Hover effects for overlays */
-            .screenshot-overlay:hover rect {
-                fill: #FF00FF;
-                fill-opacity: 0.3;
-                stroke: none;
-                stroke-width: 0;
-                transform: scale(1.05);
-            }
-
-
-            /* Footer - Compact */
-            .footer {
-                margin-top: var(--spacing-md); /* Reduced margin */
-                padding: var(--spacing-xs) var(--spacing-md); /* More compact padding */
-                background: linear-gradient(135deg, var(--color-primary-blue) 0%, var(--color-secondary-blue) 100%);
-                border-radius: var(--border-radius-lg);
-                text-align: center;
-                color: var(--color-text-secondary);
-                font-size: var(--font-size-small);
-                line-height: 1.3; /* Slightly more line height for better readability in compact layout */
-            }
-
-            /* Focus management for better accessibility */
-            .focusable {
-                transition: outline var(--transition-fast);
-            }
-
-            .focusable:focus {
-                outline: 2px solid var(--color-focus);
-                outline-offset: 2px;
-            }
-
-
-            /* Z-index hierarchy for violations by severity */
-            .screenshot-overlay.screenshot-overlay--critical {
-                z-index: 1000000000;
-            }
-            .screenshot-overlay.screenshot-overlay--serious {
-                z-index: 10000000;
-            }
-            .screenshot-overlay.screenshot-overlay--moderate {
-                z-index: 100000;
-            }
-            .screenshot-overlay.screenshot-overlay--minor {
-                z-index: 1000;
-            }
-
-            /* HTML violations always go to the back (lowest z-index) */
-            .screenshot-overlay.screenshot-overlay--send-back {
-                z-index: 1 !important;
-            }
-
-            /* Ensure overlays stay within image bounds */
-            .screenshot-overlay-container {
-                position: relative;
-                display: block;
-                width: 100%; !important
-                height: 100%; !important
-                overflow: hidden; /* Clip overlays to image bounds */
-            }
-
-             .screenshot-overlay {
-                 position: absolute;
-                 pointer-events: auto;
-                 cursor: pointer;
-                 transition: all var(--transition-fast);
-                 border-radius: 10px;
-                 z-index: 10;
-                 /* Ensure overlays don't exceed container bounds */
-                 max-width: 100%;
-                 max-height: 100%;
-                 box-sizing: border-box;
-                 /* Minimum size for visibility - handled dynamically in JavaScript */
-                 min-width: 4px;
-                 min-height: 4px;
-             }
-
-            /* Mobile-specific overlay adjustments */
-            @media (max-width: 768px) {
-                .screenshot-overlay {
-                    /* Mobile styling - sizes handled dynamically in JavaScript */
-                    border-radius: 8px;
-                }
-            }
-
-            @media (max-width: 480px) {
-                .screenshot-overlay {
-                    /* Small screen styling - sizes handled dynamically in JavaScript */
-                    border-radius: 6px;
-                }
-            }
-
-            /* Print styles */
-            @media print {
-                .container {
-                    max-width: none;
-                    margin: 0;
-                    padding: 20px;
-                }
-                
-                .card {
-                    break-inside: avoid;
-                    box-shadow: none;
-                    border: 1px solid #ccc;
-                }
-                
-                .violation-card {
-                    break-inside: avoid;
-                    box-shadow: none;
-                    border: 1px solid #ccc;
-                }
-            }
-        </style>
-    </head>
-    <body>
-        <a href="#main-content" class="skip-link">Skip to main content</a>
-        
-        <div class="container">
-            <header role="banner">
-                <h1 class="header" tabindex="-1">Wick-A11y Detailed Accessibility Report</h1>
-                
-                <!-- Control Buttons -->
-                <div class="control-buttons">
-                    <button type="button" class="control-button" onclick="expandAllSections()" aria-label="Expand all collapsible sections to show their content">
-                        <span class="control-button__icon">⬇️</span>
-                        <span>Expand All</span>
-                    </button>
-                    <button type="button" class="control-button" onclick="collapseAllSections()" aria-label="Collapse all collapsible sections to hide their content">
-                        <span class="control-button__icon">⬆️</span>
-                        <span>Collapse All</span>
-                    </button>
-                    <button type="button" class="control-button control-button--screenshot" onclick="scrollToScreenshot()" aria-label="Scroll to accessibility violations screenshot image">
-                        <span class="control-button__icon">📷</span>
-                        <span>View Screenshot</span>
-                    </button>
-                </div>
-            </header>
-
-            <main id="main-content" role="main">
-                <!-- Summary Cards Group -->
-                <details class="summary-wrapper" open id="summary-wrapper">
-                    <summary class="summary-wrapper__toggle">
-                        <span>📊 Report Summary</span>
-                        <span class="summary-wrapper__icon">▶</span>
-                    </summary>
-                    <div class="summary-grid">
-                        <div class="summary-section">
-                            <div class="summary-section__header" id="summary-heading">
-                                <span>📋 Test Summary</span>
-                            </div>
-                            <div class="summary-section__content">
-                                <div class="summary-item">
-                                    <span class="summary-item__label">Spec:</span>
-                                    <span class="summary-item__value">${escapeHTML(testSpec)}</span>
-                                </div>
-                                <div class="summary-item">
-                                    <span class="summary-item__label">Test:</span>
-                                    <span class="summary-item__value">${escapeHTML(testName)}</span>
-                                </div>
-                                <div class="summary-item">
-                                    <span class="summary-item__label">Page URL:</span>
-                                    <span class="summary-item__value">
-                                        <a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="Open tested page in new tab">${escapeHTML(url)}</a>
-                                    </span>
-                                </div>
-                                <div class="summary-item">
-                                    <span class="summary-item__label">Generated:</span>
-                                    <span class="summary-item__value">${reportGeneratedOn}</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="summary-section">
-                            <div class="summary-section__header">
-                                <span>⚙️ Analysis Configuration</span>
-                            </div>
-                            <div class="summary-section__content">
-                                <div class="config-item">
-                                    <div class="config-item__label">
-                                        <span tabindex="0" class="tooltip focusable" aria-describedby="tooltip-context">
-                                            Context
-                                            <span id="tooltip-context" class="tooltip__content" role="tooltip">
-                                                ${help.context}
-                                            </span>
-                                        </span>:
-                                    </div>
-                                    <div class="config-item__value">${getHumanReadableFormat(accessibilityContext)}</div>
-                                </div>
-                                <div class="config-item">
-                                    <div class="config-item__label">
-                                        <span tabindex="0" class="tooltip focusable" aria-describedby="tooltip-tags">
-                                            Tags
-                                            <span id="tooltip-tags" class="tooltip__content" role="tooltip">
-                                                ${help.runOnly}
-                                            </span>
-                                        </span>:
-                                    </div>
-                                    <div class="config-item__value">${accessibilityOptions.runOnly.join(', ')}</div>
-                                </div>
-                                ${accessibilityOptions.rules ? `
-                                    <div class="config-item">
-                                        <div class="config-item__label">
-                                            <span tabindex="0" class="tooltip focusable" aria-describedby="tooltip-rules">
-                                                Rules
-                                                <span id="tooltip-rules" class="tooltip__content" role="tooltip">
-                                                    ${help.rules}
-                                                </span>
-                                            </span>:
-                                        </div>
-                                        <div class="config-item__value">${getHumanReadableFormat(accessibilityOptions.rules)}</div>
-                                    </div>` : ''
-                                }
-                            </div>
-                        </div>
-
-                        <div class="summary-section">
-                            <div class="summary-section__header">
-                                <span>⚠️ Violations Summary</span>
-                            </div>
-                            <div class="summary-section__content">
-                                ${impactPriority.map((impact) => {
-                                    const totalIssues = testResults.testSummary[impact] !== undefined ? testResults.testSummary[impact] : 'n/a'
-                                    return `
-                                        <div class="impact-indicator">
-                                            <span class="impact-indicator__icon" aria-hidden="true">${impactStyling[impact].icon}</span>
-                                            <span class="impact-indicator__label">
-                                                <a href="#section-${impact}" class="severity-link tooltip focusable" aria-describedby="tooltip-${impact}" aria-label="Go to ${impact} violations section">
-                                                    ${impact}
-                                                    <span id="tooltip-${impact}" class="tooltip__content" role="tooltip">
-                                                        ${help.impactSeverityDescription[impact]}
-                                                    </span>
-                                                </a>:
-                                            </span>
-                                            <span class="impact-indicator__count">${totalIssues}</span>
-                                        </div>`
-                                }).join('')}
-                            </div>
-                        </div>
-                    </div>
-                </details>
-
-                <!-- Violations Details by Severity -->
-                <section aria-labelledby="violations-heading" class="violations-section">
-                    <h2 id="violations-heading" class="violations-title">Accessibility Violations Details</h2>
-                    ${impactPriority.map((impact) => {
-                        // Skip if this impact level was not part of the analysis (n/a value)
-                        const totalIssuesInSummary = testResults.testSummary[impact];
-                        if (totalIssuesInSummary === undefined || totalIssuesInSummary === 'n/a') {
-                            return '';
-                        }
-
-                        const violationsForImpact = violations.filter(violation => violation.impact === impact);
-                        const violationCount = violationsForImpact.length;
-                        
-                        if (violationCount === 0) {
-                            return `
-                                <details class="severity-section severity-section--${impact}" open id="section-${impact}">
-                                    <summary class="severity-section__toggle">
-                                        <span>
-                                            <span aria-hidden="true">${impactStyling[impact].icon}</span>
-                                            ${impact.toUpperCase()} VIOLATIONS (${violationCount})
-                                        </span>
-                                        <span class="severity-section__icon">▶</span>
-                                    </summary>
-                                    <div class="severity-section__content">
-                                        <p style="text-align: center; color: var(--color-text-secondary); font-style: italic; padding: var(--spacing-md);">
-                                            No ${impact} violations found.
-                                        </p>
-                                    </div>
-                                </details>
-                            `;
-                        }
-                        
-                        return `
-                            <details class="severity-section severity-section--${impact}" open id="section-${impact}">
-                                <summary class="severity-section__toggle">
-                                    <span>
-                                        <span aria-hidden="true">${impactStyling[impact].icon}</span>
-                                        ${impact.toUpperCase()} VIOLATIONS (${violationCount})
-                                    </span>
-                                    <span class="severity-section__icon">▶</span>
-                                </summary>
-                                <div class="severity-section__content">
-                                    <ul class="violations-list" style="list-style: none; padding: 0; margin: 0;">
-                                        ${violationsForImpact.map((violation, violationIndex) => `
-                                            <li class="violation-card">
-                                                <div class="violation-card__header">
-                                                    <h3 class="violation-card__title" id="violation-${impact}-${violationIndex}">
-                                                        <span class="violation-card__impact">
-                                                            <span aria-hidden="true">${impactStyling[violation.impact].icon}</span>
-                                                            ${violation.impact}
-                                                        </span>
-                                                        <span>${escapeHTML(violation.help)}</span>
-                                                        <span class="violation-card__rule-id">(Rule: ${escapeHTML(violation.id)})</span>
-                                                    </h3>
-                                                    <div class="violation-card__meta">
-                                                        <a href="${violation.helpUrl}" target="_blank" rel="noopener noreferrer" class="violation-card__link" aria-label="Learn more about ${escapeHTML(violation.help)} rule">
-                                                            Learn More
-                                                        </a>
-                                                        <span class="violation-card__tags">
-                                                            <strong>Tags:</strong> ${violation.tags.join(", ")}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                                <div class="violation-card__content">
-                                                    <h4 class="affected-elements-title">Affected Elements (${violation.nodes.length})</h4>
-                                                    <ul class="affected-elements">
-                                                         ${violation.nodes.map((node, nodeIndex) => `
-                                                             <li class="affected-element">
-                                                                 <div class="affected-element__header">
-                                                                     <span aria-hidden="true">${impactStyling.fixme.icon}</span>
-                                                                     <span>Element ${nodeIndex + 1}</span>
-                                                                 </div>
-                                                                 <details class="affected-element__details">
-                                                                     <summary class="affected-element__selector-toggle">
-                                                                         <span class="affected-element__selector-text">
-                                                                             ${escapeHTML(node.target.join(', '))}
-                                                                         </span>
-                                                                         <span class="affected-element__toggle-control">
-                                                                             <span class="affected-element__toggle-icon">▶</span>
-                                                                             <span class="affected-element__toggle-label">Details</span>
-                                                                         </span>
-                                                                     </summary>
-                                                                     <div class="affected-element__expandable-content">
-                                                                         ${getFailureSummaryExpandableHtml(node.failureSummary)}
-                                                                     </div>
-                                                                 </details>
-                                                             </li>
-                                                         `).join("")}
-                                                    </ul>
-                                                </div>
-                                            </li>
-                                        `).join("")}
-                                    </ul>
-                                </div>
-                            </details>
-                        `;
-                    }).join('')}
-                </section>
-
-                <!-- Screenshot Section -->
-                <section aria-labelledby="screenshot-heading" class="screenshot-section">
-                    <h2 id="screenshot-heading" class="screenshot-title" tabindex="-1">Accessibility Violations Screenshot</h2>
-                    <div class="screenshot-container">
-                        <div class="screenshot-overlay-container" id="screenshot-overlay-container">
-                            <img 
-                                src="${issuesScreenshotFilePath}" 
-                                alt="Screenshot showing accessibility violations highlighted with colored borders based on severity level"
-                                class="screenshot-image"
-                                loading="lazy"
-                                onload="initializeScreenshotOverlays()"
-                            />
-                            ${overlayData.map((overlay, index) => `
-                                <div class=".focusable screenshot-overlay screenshot-overlay--${overlay.impact}${overlay.isHtmlTarget ? ' screenshot-overlay--send-back' : ''}" 
-                                     style="
-                                         width: ${overlay.width}px; 
-                                         height: ${overlay.height}px; 
-                                         top: ${overlay.top}px; 
-                                         left: ${overlay.left}px;
-                                     "
-                                     data-overlay-index="${index}"
-                                     data-impact="${overlay.impact}"
-                                     data-original-width="${overlay.width}"
-                                     data-original-height="${overlay.height}"
-                                     data-original-top="${overlay.top}"
-                                     data-original-left="${overlay.left}"
-                                     role="button"
-                                     tabindex="0"
-                                     aria-label="Accessibility violation: ${overlay.impact} severity"
-                                     onkeypress="handleOverlayKeyPress(event, ${index})"
-                                     title="${overlay.tooltip.replace(/"/g, '&quot;').replace(/\n/g, '&#10;')}">
-                                    <svg xmlns="http://www.w3.org/2000/svg">
-                                        <rect x="0" y="0" rx="10" ry="10"></rect>
-                                        <!-- <title>${overlay.tooltip.replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</title> -->  
-                                    </svg>
-                                </div>
-                            `).join('')}
-                        </div>
-                    </div>
-                </section>
-            </main>
-
-            <!-- Scroll to Top Button -->
-            <div class="scroll-to-top-container">
-                <button type="button" class="control-button control-button--scroll-top" onclick="scrollToTop()" aria-label="Scroll to the top of the report">
-                    <span class="control-button__icon">⬆️</span>
-                    <span>Back to Top</span>
-                </button>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Wick-A11y Detailed Accessibility Report - ${escapeHTML(testName)}</title>
+    <script>${themeInitScript}</script>
+    <style>${reportStyles}</style>
+</head>
+<body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <div id="live-region" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <header class="topbar" role="banner">
+        <div class="topbar__inner">
+            <span class="brand"><span class="brand__mark">${icons.logo}</span>Wick-A11y</span>
+            <nav class="nav" aria-label="Report sections">
+                <ul class="nav__list">
+                    <li><a class="nav__link" href="#summary">Summary</a></li>
+                    <li><a class="nav__link" href="#violations">Violations</a></li>
+                    ${analyzedImpacts.map((impact) => `
+                    <li><a class="nav__link" href="#section-${impact}" data-impact="${impact}">${escapeHTML(impact.charAt(0).toUpperCase() + impact.slice(1))} <span class="nav__count" aria-label="${countOf(impact)} violations">${countOf(impact)}</span></a></li>`).join('')}
+                    <li><a class="nav__link" href="#screenshot">Screenshot</a></li>
+                </ul>
+            </nav>
+            <div class="theme" role="group" aria-label="Color theme (Auto follows your system setting)" title="Auto follows your system setting">
+                <button type="button" class="theme__btn" data-theme-choice="light" aria-pressed="false">${icons.sun}<span>Light</span></button>
+                <button type="button" class="theme__btn" data-theme-choice="dark" aria-pressed="false">${icons.moon}<span>Dark</span></button>
+                <button type="button" class="theme__btn" data-theme-choice="system" aria-pressed="true">${icons.system}<span>Auto</span></button>
             </div>
+        </div>
+    </header>
 
-            <footer role="contentinfo" class="footer">
-                <p>
-                    🎓 <strong>Note:</strong> As per the axe-core® library, automated testing can find on average 57% of WCAG issues automatically.
-                </p>
-                <p>
-                    It only analyzes DOM elements that are visible in the browser viewport.
-                </p>
-                <p>
-                    Axe-core® (<a href="https://github.com/dequelabs/axe-core" target="_blank" rel="noopener noreferrer">https://github.com/dequelabs/axe-core</a>) 
-                    is a trademark of Deque Systems, Inc (<a href="https://www.deque.com/" target="_blank" rel="noopener noreferrer">https://www.deque.com/</a>) 
-                    in the US and other countries.
-                </p>
-            </footer>
+    <div class="page" id="top">
+        <section class="hero" aria-labelledby="report-title">
+            <p class="hero__eyebrow">Automated accessibility analysis</p>
+            <h1 class="hero__title" id="report-title" tabindex="-1">Wick-A11y Detailed Accessibility Report</h1>
+            <dl class="meta">
+                <div class="meta__item"><dt class="meta__label">Spec</dt><dd class="meta__value">${escapeHTML(testSpec)}</dd></div>
+                <div class="meta__item"><dt class="meta__label">Test</dt><dd class="meta__value">${escapeHTML(testName)}</dd></div>
+                <div class="meta__item"><dt class="meta__label">Page URL</dt><dd class="meta__value"><a href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(url)}<span class="sr-only"> (opens in a new tab)</span></a></dd></div>
+                <div class="meta__item"><dt class="meta__label">Generated</dt><dd class="meta__value">${escapeHTML(reportGeneratedOn)}</dd></div>
+            </dl>
+        </section>
+
+        <main id="main-content" tabindex="-1">
+            <!-- SUMMARY -->
+            <section class="section" id="summary" aria-labelledby="summary-heading">
+                <div class="section__head">
+                    <div>
+                        <h2 class="section__title" id="summary-heading">Report Summary</h2>
+                        <p class="section__lead">Violations found by severity and the configuration used for this analysis.</p>
+                    </div>
+                </div>
+                <div class="bento">
+                    <div class="card donut-card bento__donut">
+                        <div class="donut">
+                            ${getDonutHtml(analyzedImpacts, countOf, totalViolations)}
+                            <div class="donut__center">
+                                <span class="donut__total">${totalViolations}</span>
+                                <span class="donut__caption">${totalViolations === 1 ? 'violation' : 'violations'}</span>
+                            </div>
+                        </div>
+                        <div class="totals">
+                            <div class="totals__item"><span class="totals__value">${totalViolations}</span><span class="totals__label">Rules violated</span></div>
+                            <div class="totals__item"><span class="totals__value">${totalElements}</span><span class="totals__label">Affected elements</span></div>
+                        </div>
+                    </div>
+
+                    <div class="stats bento__stats">
+                        ${impactPriority.map((impact) => {
+                            const isAnalyzed = analyzedImpacts.includes(impact)
+                            const count = isAnalyzed ? countOf(impact) : 'n/a'
+                            const share = isAnalyzed && totalViolations > 0 ? Math.round((countOf(impact) / totalViolations) * 100) : 0
+                            const inner = `
+                                <span class="stat__label"><span aria-hidden="true">${impactStyling[impact].icon}</span>${escapeHTML(impact)}</span>
+                                <span class="stat__value">${count}</span>
+                                <span class="stat__hint">${isAnalyzed ? `${share}% of all violations` : 'Not included in this analysis'}</span>
+                                <span class="stat__meter" aria-hidden="true"><span style="width: ${share}%"></span></span>`
+                            return isAnalyzed
+                                ? `<a class="card stat" data-impact="${impact}" href="#section-${impact}" aria-label="${escapeHTML(impact)}: ${count} violations. Go to ${escapeHTML(impact)} violations section">${inner}</a>`
+                                : `<div class="card stat" data-impact="${impact}">${inner}</div>`
+                        }).join('')}
+                    </div>
+
+                    <div class="card config bento__config">
+                        <h3 class="config__title">Analysis Configuration</h3>
+                        <dl class="config__list">
+                            <div class="config__item">
+                                <dt class="config__term">Context</dt>
+                                <dd class="config__help">${help.context}</dd>
+                                <dd class="config__value">${getHumanReadableFormat(accessibilityContext)}</dd>
+                            </div>
+                            <div class="config__item">
+                                <dt class="config__term">Tags</dt>
+                                <dd class="config__help">${help.runOnly}</dd>
+                                <dd class="config__value">${escapeHTML(accessibilityOptions.runOnly.join(', '))}</dd>
+                            </div>
+                            ${accessibilityOptions.rules ? `
+                            <div class="config__item">
+                                <dt class="config__term">Rules</dt>
+                                <dd class="config__help">${help.rules}</dd>
+                                <dd class="config__value">${getHumanReadableFormat(accessibilityOptions.rules)}</dd>
+                            </div>` : ''}
+                        </dl>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIOLATIONS DETAILS BY SEVERITY -->
+            <section class="section" id="violations" aria-labelledby="violations-heading">
+                <div class="section__head">
+                    <div>
+                        <h2 class="section__title" id="violations-heading" tabindex="-1">Accessibility Violations Details</h2>
+                        <p class="section__lead">Each violation lists the affected elements and how to fix them.</p>
+                    </div>
+                    <div class="toolbar" role="group" aria-label="Section controls">
+                        <button type="button" class="btn" id="expand-all">${icons.expand}Expand All</button>
+                        <button type="button" class="btn" id="collapse-all">${icons.collapse}Collapse All</button>
+                        <button type="button" class="btn btn--primary" id="view-screenshot">${icons.image}View Screenshot</button>
+                    </div>
+                </div>
+
+                ${analyzedImpacts.map((impact) => {
+                    const violationsForImpact = violations.filter((violation) => violation.impact === impact)
+                    const violationCount = violationsForImpact.length
+
+                    return `
+                <details class="card group" data-impact="${impact}" open id="section-${impact}">
+                    <summary>
+                        <h3 class="group__title"><span aria-hidden="true">${impactStyling[impact].icon}</span>${impact.toUpperCase()} VIOLATIONS (${violationCount})</h3>
+                        ${icons.chevron}
+                    </summary>
+                    <div class="group__body">
+                        <details class="about">
+                            <summary>What does ${escapeHTML(impact)} mean?</summary>
+                            <p>${help.impactSeverityDescription[impact]}</p>
+                        </details>
+                        ${violationCount === 0 ? `
+                        <p class="empty"><span aria-hidden="true">${icons.check}</span>No ${impact} violations found.</p>` : `
+                        <ul class="violations-list" style="display: grid; gap: 16px;">
+                            ${violationsForImpact.map((violation, violationIndex) => `
+                            <li class="vcard" data-impact="${violation.impact}">
+                                <div class="vcard__top">
+                                    <span class="badge"><span aria-hidden="true">${impactStyling[violation.impact].icon}</span>${escapeHTML(violation.impact)}</span>
+                                    <span class="rule-id">Rule: ${escapeHTML(violation.id)}</span>
+                                    <a class="btn vcard__learn" href="${escapeHTML(violation.helpUrl)}" target="_blank" rel="noopener noreferrer">Learn More<span class="sr-only"> about ${escapeHTML(violation.help)} rule (opens in a new tab)</span></a>
+                                </div>
+                                <h4 class="vcard__title" id="violation-${impact}-${violationIndex}">${escapeHTML(violation.help)}</h4>
+                                ${violation.description ? `<p class="vcard__desc">${escapeHTML(violation.description)}</p>` : ''}
+                                <div class="tags">
+                                    <span class="tags__label">Tags:</span>
+                                    ${violation.tags.map((tag) => `<span class="tag${getWcagLabel(tag) ? ' tag--wcag' : ''}">${escapeHTML(tag)}</span>`).join('')}
+                                </div>
+
+                                <h5 class="elements__title">Affected Elements (${violation.nodes.length})</h5>
+                                <ul class="elements">
+                                    ${violation.nodes.map((node, nodeIndex) => `
+                                    <li>
+                                        <details class="element">
+                                            <summary>
+                                                <span class="element__num"><span aria-hidden="true">${impactStyling.fixme.icon}</span> Element ${nodeIndex + 1}</span>
+                                                <code class="element__selector">${escapeHTML(node.target.join(', '))}</code>
+                                                <span class="element__more"><span class="element__more-label">Details</span>${icons.chevron}</span>
+                                            </summary>
+                                            <div class="element__fix">
+                                                ${getFailureSummaryExpandableHtml(node.failureSummary)}
+                                            </div>
+                                        </details>
+                                    </li>`).join('')}
+                                </ul>
+                            </li>`).join('')}
+                        </ul>`}
+                    </div>
+                </details>`
+                }).join('')}
+            </section>
+
+            <!-- SCREENSHOT -->
+            <section class="section" id="screenshot" aria-labelledby="screenshot-heading">
+                <div class="section__head">
+                    <div>
+                        <h2 class="section__title" id="screenshot-heading" tabindex="-1">Accessibility Violations Screenshot</h2>
+                        <p class="section__lead">Hover over an element to highlight it, then click it (or press Enter or Space when focused) to see its violation details. Press Escape to close the details.</p>
+                        <ul class="legend" aria-label="Screenshot legend">
+                            ${analyzedImpacts.map((impact) => `
+                            <li><span aria-hidden="true">${impactStyling[impact].icon}</span>${escapeHTML(impact.charAt(0).toUpperCase() + impact.slice(1))} <span class="legend__count">(${markersByImpact(impact)} marked)</span></li>`).join('')}
+                        </ul>
+                    </div>
+                    <div class="toolbar">
+                        <a class="btn" href="#after-screenshot">Skip screenshot markers</a>
+                        <a class="btn" href="${escapeHTML(issuesScreenshotFilePath)}" target="_blank" rel="noopener noreferrer">Open image<span class="sr-only"> in a new tab</span></a>
+                    </div>
+                </div>
+                <figure class="card shot">
+                    <div class="shot__stage" id="shot-stage">
+                        <div class="shot__frame screenshot-overlay-container" id="shot-frame">
+                            <img id="shot-image" class="shot__img screenshot-image"
+                                 src="${escapeHTML(issuesScreenshotFilePath)}"
+                                 alt="Screenshot of the tested page with the elements that have accessibility violations outlined by severity level. The violations are listed in text in the sections above.">
+                            ${overlayData.map((overlay, index) => `
+                            <button type="button"
+                                    class="marker screenshot-overlay screenshot-overlay--${overlay.impact}${overlay.isHtmlTarget ? ' marker--send-back screenshot-overlay--send-back' : ''}"
+                                    style="width: ${overlay.width}px; height: ${overlay.height}px; top: ${overlay.top}px; left: ${overlay.left}px;"
+                                    data-overlay-index="${index}"
+                                    data-impact="${overlay.impact}"
+                                    data-original-width="${overlay.width}"
+                                    data-original-height="${overlay.height}"
+                                    data-original-top="${overlay.top}"
+                                    data-original-left="${overlay.left}"
+                                    data-tooltip="${overlay.tooltip.replace(/"/g, '&quot;').replace(/\n/g, '&#10;')}"
+                                    aria-haspopup="dialog"
+                                    aria-expanded="false"
+                                    aria-label="${escapeHTML(overlay.impact)} violation ${index + 1} of ${overlayData.length}${getOverlayIssue(overlay.tooltip) ? ': ' + getOverlayIssue(overlay.tooltip) : ''}"></button>`).join('')}
+                        </div>
+                        <div class="popover" id="shot-popover" role="dialog" aria-modal="false" aria-label="Violation details" tabindex="-1" hidden></div>
+                    </div>
+                </figure>
+                <div id="after-screenshot" tabindex="-1"></div>
+            </section>
+        </main>
+
+        <div class="to-top">
+            <button type="button" class="btn" id="scroll-top">${icons.up}Back to Top</button>
         </div>
 
-        <script>
-            function expandAllSections() {
-                const allDetails = document.querySelectorAll('details');
-                allDetails.forEach(detail => {
-                    detail.open = true;
-                });
-            }
+        <footer class="footer" role="contentinfo">
+            <p>
+                <span aria-hidden="true">🎓</span> <strong>Note:</strong> As per the axe-core® library, automated testing can find on average 57% of WCAG issues automatically.
+            </p>
+            <p>
+                It only analyzes DOM elements that are visible in the browser viewport.
+            </p>
+            <p>
+                Axe-core® (<a href="https://github.com/dequelabs/axe-core" target="_blank" rel="noopener noreferrer">https://github.com/dequelabs/axe-core</a>)
+                is a trademark of Deque Systems, Inc (<a href="https://www.deque.com/" target="_blank" rel="noopener noreferrer">https://www.deque.com/</a>)
+                in the US and other countries.
+            </p>
+        </footer>
+    </div>
 
-            function collapseAllSections() {
-                const allDetails = document.querySelectorAll('details');
-                allDetails.forEach(detail => {
-                    detail.open = false;
-                });
-            }
-
-            function scrollToScreenshot() {
-                const screenshotSection = document.getElementById('screenshot-heading');
-                if (screenshotSection) {
-                    // Calculate position to place screenshot section at top of viewport with some offset
-                    const headerOffset = 20; // 20px from top for better visibility
-                    const elementPosition = screenshotSection.getBoundingClientRect().top;
-                    const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
-                    
-                    // Smooth scroll to position
-                    window.scrollTo({
-                        top: offsetPosition,
-                        behavior: 'smooth'
-                    });
-                    
-                    // Enhanced focus management for WCAG AAA accessibility
-                    setTimeout(() => {
-                        // Focus on the screenshot section heading for screen reader users
-                        screenshotSection.focus({preventScroll: true});
-                        
-                        // Announce the arrival to screen readers
-                        const announcement = document.createElement('div');
-                        announcement.setAttribute('aria-live', 'polite');
-                        announcement.setAttribute('aria-atomic', 'true');
-                        announcement.textContent = 'Scrolled to accessibility violations screenshot section';
-                        announcement.style.position = 'absolute';
-                        announcement.style.left = '-10000px';
-                        announcement.style.width = '1px';
-                        announcement.style.height = '1px';
-                        announcement.style.overflow = 'hidden';
-                        
-                        document.body.appendChild(announcement);
-                        setTimeout(() => {
-                            document.body.removeChild(announcement);
-                        }, 1000);
-                    }, 300);
-                }
-            }
-
-            function scrollToTop() {
-                // Smooth scroll to top of the page
-                window.scrollTo({
-                    top: 0,
-                    behavior: 'smooth'
-                });
-                
-                // Enhanced focus management for WCAG AAA accessibility
-                setTimeout(() => {
-                    // Focus on the main header for screen reader users
-                    const mainHeader = document.querySelector('.header');
-                    if (mainHeader) {
-                        mainHeader.focus({preventScroll: true});
-                    }
-                    
-                    // Announce the arrival to screen readers
-                    const announcement = document.createElement('div');
-                    announcement.setAttribute('aria-live', 'polite');
-                    announcement.setAttribute('aria-atomic', 'true');
-                    announcement.textContent = 'Scrolled to the top of the accessibility report';
-                    announcement.style.position = 'absolute';
-                    announcement.style.left = '-10000px';
-                    announcement.style.width = '1px';
-                    announcement.style.height = '1px';
-                    announcement.style.overflow = 'hidden';
-                    
-                    document.body.appendChild(announcement);
-                    setTimeout(() => {
-                        document.body.removeChild(announcement);
-                    }, 1000);
-                }, 300);
-            }
-
-            // WCAG AAA: Enhanced smooth scrolling with proper positioning
-            function smoothScrollToSection() {
-                // Handle severity link clicks
-                document.addEventListener('DOMContentLoaded', function() {
-                    const severityLinks = document.querySelectorAll('.severity-link[href^="#section-"]');
-                    
-                    severityLinks.forEach(link => {
-                        link.addEventListener('click', function(e) {
-                            e.preventDefault();
-                            
-                            const targetId = this.getAttribute('href').substring(1);
-                            const targetElement = document.getElementById(targetId);
-                            
-                            if (targetElement) {
-                                // Ensure the target section is expanded
-                                if (targetElement.tagName === 'DETAILS') {
-                                    targetElement.open = true;
-                                }
-                                
-                                // Calculate position to place target at top of viewport with some offset
-                                const headerOffset = 20; // 20px from top for better visibility
-                                const elementPosition = targetElement.getBoundingClientRect().top;
-                                const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
-                                
-                                // Smooth scroll to position
-                                window.scrollTo({
-                                    top: offsetPosition,
-                                    behavior: 'smooth'
-                                });
-                                
-                                // Enhanced focus management for WCAG AAA
-                                setTimeout(() => {
-                                    const focusableElement = targetElement.querySelector('summary') || targetElement;
-                                    if (focusableElement) {
-                                        focusableElement.focus();
-                                        focusableElement.scrollIntoView({ block: 'start', behavior: 'smooth' });
-                                    }
-                                }, 100);
-                            }
-                        });
-                    });
-                });
-            }
-
-            // Interactive Screenshot Overlays Functions
-            let overlayScaleFactor = 1;
-
-            function initializeScreenshotOverlays() {
-                const screenshotImage = document.querySelector('.screenshot-image');
-                const overlayContainer = document.getElementById('screenshot-overlay-container');
-                
-                if (!screenshotImage || !overlayContainer) return;
-
-                // Calculate scale factor when image loads/resizes
-                function updateOverlayPositions() {
-                    const naturalWidth = screenshotImage.naturalWidth;
-                    const naturalHeight = screenshotImage.naturalHeight;
-                    const containerWidth = screenshotImage.offsetWidth;
-                    const containerHeight = screenshotImage.offsetHeight;
-                    
-                    if (!naturalWidth || !naturalHeight || !containerWidth || !containerHeight) return;
-                    
-                    // Calculate how the image is actually displayed within its container
-                    const containerAspectRatio = containerWidth / containerHeight;
-                    const imageAspectRatio = naturalWidth / naturalHeight;
-                    
-                    let actualImageWidth, actualImageHeight, offsetX, offsetY;
-                    
-                    if (containerAspectRatio > imageAspectRatio) {
-                        // Image is letterboxed (black bars on left/right)
-                        actualImageHeight = containerHeight;
-                        actualImageWidth = actualImageHeight * imageAspectRatio;
-                        offsetX = (containerWidth - actualImageWidth) / 2;
-                        offsetY = 0;
-                    } else {
-                        // Image is pillarboxed (black bars on top/bottom)
-                        actualImageWidth = containerWidth;
-                        actualImageHeight = actualImageWidth / imageAspectRatio;
-                        offsetX = 0;
-                        offsetY = (containerHeight - actualImageHeight) / 2;
-                    }
-                    
-                    // Calculate the uniform scale factor based on actual displayed image
-                    overlayScaleFactor = actualImageWidth / naturalWidth;
-                    
-                    // Update all overlay positions and add event handlers
-                    const overlays = overlayContainer.querySelectorAll('.screenshot-overlay');
-                    overlays.forEach(overlay => {
-                        // Add click event handlers for custom tooltips if not already added
-                        if (!overlay._clickEventsAdded) {
-                            // Click - toggle tooltip
-                            overlay.addEventListener('click', function(e) {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                
-                                // First, remove any existing tooltips from other overlays
-                                const allOverlays = overlayContainer.querySelectorAll('.screenshot-overlay');
-                                allOverlays.forEach(otherOverlay => {
-                                    if (otherOverlay !== overlay && otherOverlay._customTooltipDiv) {
-                                        removeTooltip(otherOverlay);
-                                    }
-                                });
-                                
-                                // Toggle tooltip for this overlay
-                                if (overlay._customTooltipDiv && overlay._customTooltipDiv.parentNode) {
-                                    // Tooltip is visible, hide it
-                                    removeTooltip(overlay);
-                                } else {
-                                    // Show tooltip
-                                    const tooltipText = overlay.getAttribute('data-original-title') || overlay.getAttribute('title');
-                                    if (tooltipText) {
-                                        showCustomTooltip(overlay, tooltipText);
-                                    }
-                                }
-                            });
-
-                            overlay._clickEventsAdded = true;
-                        }
-
-                        // Store original title and remove it to prevent native hover tooltips
-                        if (overlay.hasAttribute('title') && !overlay.hasAttribute('data-original-title')) {
-                            overlay.setAttribute('data-original-title', overlay.getAttribute('title'));
-                            overlay.removeAttribute('title');
-                        }
-                        // Get original data attributes if available, fallback to style parsing
-                        let originalWidth = parseFloat(overlay.dataset.originalWidth);
-                        let originalHeight = parseFloat(overlay.dataset.originalHeight);
-                        let originalTop = parseFloat(overlay.dataset.originalTop);
-                        let originalLeft = parseFloat(overlay.dataset.originalLeft);
-                        
-                        // If data attributes don't exist, parse from style attribute
-                        if (isNaN(originalWidth)) {
-                            const originalStyle = overlay.getAttribute('style');
-                            const widthMatch = originalStyle.match(/width: (\d+(?:\.\d+)?)px/);
-                            const heightMatch = originalStyle.match(/height: (\d+(?:\.\d+)?)px/);
-                            const topMatch = originalStyle.match(/top: (\d+(?:\.\d+)?)px/);
-                            const leftMatch = originalStyle.match(/left: (\d+(?:\.\d+)?)px/);
-                            
-                            if (widthMatch && heightMatch && topMatch && leftMatch) {
-                                originalWidth = parseFloat(widthMatch[1]);
-                                originalHeight = parseFloat(heightMatch[1]);
-                                originalTop = parseFloat(topMatch[1]);
-                                originalLeft = parseFloat(leftMatch[1]);
-                                
-                                // Store for future use
-                                overlay.dataset.originalWidth = originalWidth;
-                                overlay.dataset.originalHeight = originalHeight;
-                                overlay.dataset.originalTop = originalTop;
-                                overlay.dataset.originalLeft = originalLeft;
-                            }
-                        }
-                        
-                         if (!isNaN(originalWidth)) {
-                             // Calculate scaled dimensions relative to the natural image
-                             // This maintains exact 1:1 correspondence with DOM element boundaries
-                             const scaledWidth = originalWidth * overlayScaleFactor;
-                             const scaledHeight = originalHeight * overlayScaleFactor;
-                             const scaledTop = (originalTop * overlayScaleFactor) + offsetY;
-                             const scaledLeft = (originalLeft * overlayScaleFactor) + offsetX;
-                            
-                             // Use exact DOM element dimensions for accurate representation
-                             // Only apply minimal accessibility enhancements for truly microscopic elements
-                             let finalWidth = scaledWidth;
-                             let finalHeight = scaledHeight;
-                             let adjustedLeft = scaledLeft;
-                             let adjustedTop = scaledTop;
-                             
-                             // Only enlarge extremely small elements (< 3px) for basic visibility
-                             // This preserves the exact DOM representation while ensuring visibility
-                             const minVisibleSize = 3; // Minimum size for visibility
-                             
-                             if (scaledWidth < minVisibleSize) {
-                                 finalWidth = minVisibleSize;
-                                 adjustedLeft = scaledLeft - ((finalWidth - scaledWidth) / 2);
-                             }
-                             
-                             if (scaledHeight < minVisibleSize) {
-                                 finalHeight = minVisibleSize;
-                                 adjustedTop = scaledTop - ((finalHeight - scaledHeight) / 2);
-                             }
-                            
-                            // Ensure overlays stay within the actual image bounds (not container)
-                            const imageLeft = offsetX;
-                            const imageTop = offsetY;
-                            const imageRight = offsetX + actualImageWidth;
-                            const imageBottom = offsetY + actualImageHeight;
-                            
-                            const clampedLeft = Math.max(imageLeft, Math.min(adjustedLeft, imageRight - finalWidth));
-                            const clampedTop = Math.max(imageTop, Math.min(adjustedTop, imageBottom - finalHeight));
-                            const clampedWidth = Math.min(finalWidth, imageRight - clampedLeft);
-                            const clampedHeight = Math.min(finalHeight, imageBottom - clampedTop);
-                            
-                            // Apply calculated values
-                            overlay.style.width = Math.max(0, clampedWidth) + 'px';
-                            overlay.style.height = Math.max(0, clampedHeight) + 'px';
-                            overlay.style.top = clampedTop + 'px';
-                            overlay.style.left = clampedLeft + 'px';
-                            
-                            // Check if overlay is within visible image area
-                            const isWithinImageBounds = 
-                                clampedLeft < imageRight && 
-                                clampedTop < imageBottom &&
-                                (clampedLeft + clampedWidth) > imageLeft && 
-                                (clampedTop + clampedHeight) > imageTop;
-                            
-                             // Hide overlays that are completely outside bounds or too small to see
-                             const isVisible = clampedWidth > 0 && clampedHeight > 0;
-                             
-                             if (!isWithinImageBounds || !isVisible) {
-                                 overlay.style.display = 'none';
-                                 overlay.setAttribute('aria-hidden', 'true');
-                                 overlay.setAttribute('tabindex', '-1');
-                             } else {
-                                 overlay.style.display = 'block';
-                                 overlay.removeAttribute('aria-hidden');
-                                 overlay.setAttribute('tabindex', '0');
-                             }
-                        }
-                    });
-                }
-
-                // Ensure overlay container matches image dimensions exactly
-                function updateContainerSize() {
-                    // Do not alter manually the dimension and let the browser do it
-
-                    // if (!screenshotImage || !overlayContainer) return;
-                    
-                    // // Get the exact displayed dimensions of the image
-                    // const containerWidth = screenshotImage.offsetWidth;
-                    // const containerHeight = screenshotImage.offsetHeight;
-                    
-                    // // Set container dimensions to match image exactly
-                    // overlayContainer.style.width = containerWidth + 'px';
-                    // overlayContainer.style.height = containerHeight + 'px';
-                    
-                    // // Ensure container is positioned exactly over the image
-                    // overlayContainer.style.position = 'relative';
-                    // overlayContainer.style.display = 'block';
-                    // overlayContainer.style.overflow = 'hidden';
-                }
-
-                // Combined update function with error handling
-                function updateAll() {
-                    try {
-                        updateContainerSize();
-                        // Small delay to ensure DOM updates are complete
-                        requestAnimationFrame(() => {
-                            updateOverlayPositions();
-                        });
-                    } catch (error) {
-                        console.warn('Error updating screenshot overlays:', error);
-                    }
-                }
-
-                // Debounced update function for performance
-                let updateTimeout;
-                function debouncedUpdate(delay = 16) {
-                    clearTimeout(updateTimeout);
-                    updateTimeout = setTimeout(updateAll, delay);
-                }
-
-                // Initialize when image is ready
-                function initialize() {
-                    if (screenshotImage.complete && screenshotImage.naturalWidth > 0) {
-                        updateAll();
-                    } else {
-                        screenshotImage.addEventListener('load', updateAll, { once: true });
-                    }
-                }
-
-                // Start initialization
-                initialize();
-                
-                // Use ResizeObserver for better performance if available
-                if (window.ResizeObserver) {
-                    const resizeObserver = new ResizeObserver(() => {
-                        debouncedUpdate(16);
-                    });
-                    resizeObserver.observe(screenshotImage);
-                    resizeObserver.observe(overlayContainer);
-                } else {
-                    // Fallback to window resize event
-                    window.addEventListener('resize', () => debouncedUpdate(50));
-                }
-                
-                // Additional image load listener for dynamic content
-                screenshotImage.addEventListener('load', updateAll);
-                
-                // Mobile-specific event handling
-                let orientationChangeTimeout;
-                
-                // Handle orientation changes on mobile devices
-                window.addEventListener('orientationchange', () => {
-                    clearTimeout(orientationChangeTimeout);
-                    orientationChangeTimeout = setTimeout(() => {
-                        // Force a full update after orientation change
-                        updateAll();
-                    }, 300); // Allow time for orientation change to complete
-                });
-                
-                // Enhanced resize handling with mobile considerations  
-                window.addEventListener('resize', () => {
-                    // Close all open tooltips when resizing
-                    const allOverlays = overlayContainer.querySelectorAll('.screenshot-overlay');
-                    allOverlays.forEach(overlay => {
-                        if (overlay._customTooltipDiv) {
-                            removeTooltip(overlay);
-                        }
-                    });
-                    
-                    // Use shorter delay for mobile responsiveness
-                    const delay = window.innerWidth <= 768 ? 16 : 50;
-                    debouncedUpdate(delay);
-                });
-                
-                // Handle viewport changes (mobile keyboard, scrolling, etc.)
-                let viewportTimeout;
-                window.addEventListener('scroll', () => {
-                    clearTimeout(viewportTimeout);
-                    viewportTimeout = setTimeout(() => {
-                        // Only update container size on scroll for performance
-                        updateContainerSize();
-                    }, 16); // ~60fps
-                });
-                
-                // Handle visibility changes (tab switching, etc.)
-                document.addEventListener('visibilitychange', () => {
-                    if (!document.hidden) {
-                        // Re-validate when tab becomes visible
-                        setTimeout(updateAll, 100);
-                    }
-                });
-
-                // Global click handler to close tooltips when clicking outside overlays
-                document.addEventListener('click', function(e) {
-                    // Check if click was on an overlay or its children
-                    const clickedOverlay = e.target.closest('.screenshot-overlay');
-                    if (!clickedOverlay) {
-                        // Click was outside all overlays, close any open tooltips
-                        const allOverlays = overlayContainer.querySelectorAll('.screenshot-overlay');
-                        allOverlays.forEach(overlay => {
-                            if (overlay._customTooltipDiv) {
-                                removeTooltip(overlay);
-                            }
-                        });
-                    }
-                });
-            }
-
-            // Helper function to show custom tooltip
-            function showCustomTooltip(overlay, tooltipText) {
-                const improvedTooltipText = tooltipText.replaceAll("•", "\u00A0\u00A0•");
-
-                // Remove any existing tooltip for this overlay first
-                removeTooltip(overlay);
-
-                const tooltipDiv = document.createElement('div');
-                tooltipDiv.className = 'custom-tooltip';
-
-                // Add an anchor arrow for clarity
-                const anchor = document.createElement('div');
-                anchor.className = 'custom-tooltip-anchor';
-                anchor.style.position = 'absolute';
-                anchor.style.width = '0';
-                anchor.style.height = '0';
-                anchor.style.borderLeft = '8px solid transparent';
-                anchor.style.borderRight = '8px solid transparent';
-                anchor.style.zIndex = 1001;
-
-                // Set tooltip text
-                tooltipDiv.textContent = improvedTooltipText;
-
-                // Basic styling for the tooltip
-                tooltipDiv.style.position = 'absolute';
-                tooltipDiv.style.zIndex = 1000;
-                tooltipDiv.style.background = '#222';
-                tooltipDiv.style.color = '#fff';
-                tooltipDiv.style.padding = '12px 24px';
-                tooltipDiv.style.borderRadius = '8px';
-                tooltipDiv.style.fontSize = '13px';
-                tooltipDiv.style.boxShadow = '0 2px 8px rgba(0,0,0,0.2)';
-                tooltipDiv.style.pointerEvents = 'none';
-                tooltipDiv.style.whiteSpace = 'pre-line';
-                tooltipDiv.style.maxWidth = '500px';
-                tooltipDiv.style.wordBreak = 'break-word';
-
-                // Helper to position tooltip and anchor
-                function positionTooltipAndAnchor() {
-                    // Position the tooltip so it does NOT overlap the focus ring
-                    // Place it above or below the overlay, offset by a few pixels, and anchor must point to the exact interactive element
-                    const rect = overlay.getBoundingClientRect();
-                    const scrollY = window.scrollY || window.pageYOffset;
-                    const scrollX = window.scrollX || window.pageXOffset;
-                    const tooltipMargin = 8; // space between overlay and tooltip
-
-                    // Temporarily set visibility hidden to measure
-                    tooltipDiv.style.visibility = 'hidden';
-                    tooltipDiv.style.left = '0px';
-                    tooltipDiv.style.top = '0px';
-                    document.body.appendChild(tooltipDiv);
-                    // Now we can measure the tooltip
-                    const tooltipRect = tooltipDiv.getBoundingClientRect();
-                    const tooltipWidth = tooltipRect.width;
-                    const tooltipHeight = tooltipRect.height;
-                    // Remove from DOM for now, will re-append after positioning
-                    document.body.removeChild(tooltipDiv);
-                    tooltipDiv.style.visibility = '';
-
-                    // Calculate horizontal center of overlay
-                    const overlayCenterX = rect.left + rect.width / 2 + scrollX;
-
-                    // Default: show above
-                    let top = rect.top + scrollY - tooltipHeight - tooltipMargin;
-                    let showAbove = true;
-                    if (top < scrollY) {
-                        // Not enough space above, show below
-                        top = rect.bottom + scrollY + tooltipMargin;
-                        showAbove = false;
-                    }
-
-                    // Position tooltip horizontally so anchor points to overlay center
-                    let left = overlayCenterX - tooltipWidth / 2;
-
-                    // Clamp to viewport with 10px margin
-                    const viewportWidth = window.innerWidth;
-                    const minLeft = scrollX + 10;
-                    const maxLeft = scrollX + viewportWidth - tooltipWidth - 10;
-                    left = Math.max(minLeft, Math.min(left, maxLeft));
-
-                    // Calculate anchor position relative to tooltip
-                    const anchorLeft = overlayCenterX - left - 8; // 8px is half arrow width
-
-                    // Position tooltip
-                    tooltipDiv.style.top = top + 'px';
-                    tooltipDiv.style.left = left + 'px';
-
-                    // Position anchor
-                    if (showAbove) {
-                        anchor.style.borderTop = '8px solid #222';
-                        anchor.style.borderBottom = 'none';
-                        anchor.style.top = tooltipHeight + 'px';
-                    } else {
-                        anchor.style.borderBottom = '8px solid #222';
-                        anchor.style.borderTop = 'none';
-                        anchor.style.top = '-8px';
-                    }
-                    anchor.style.left = Math.max(0, Math.min(anchorLeft, tooltipWidth - 16)) + 'px';
-
-                    // Append the anchor to tooltip
-                    tooltipDiv.appendChild(anchor);
-
-                    // Add to DOM
-                    document.body.appendChild(tooltipDiv);
-                }
-
-                // Store tooltip reference
-                overlay._customTooltipDiv = tooltipDiv;
-
-                // Position and show tooltip
-                positionTooltipAndAnchor();
-
-                // Clean up function for removing the tooltip
-                overlay._tooltipCleanup = function() {
-                    if (tooltipDiv && tooltipDiv.parentNode) {
-                        tooltipDiv.parentNode.removeChild(tooltipDiv);
-                    }
-                    overlay._customTooltipDiv = null;
-                    overlay._tooltipCleanup = null;
-                };
-            }
-
-            // Helper function to remove tooltip
-            function removeTooltip(overlay) {
-                if (overlay._customTooltipDiv && overlay._customTooltipDiv.parentNode) {
-                    overlay._customTooltipDiv.parentNode.removeChild(overlay._customTooltipDiv);
-                    overlay._customTooltipDiv = null;
-                }
-                if (overlay._tooltipCleanup) {
-                    overlay._tooltipCleanup();
-                    overlay._tooltipCleanup = null;
-                }
-            }
-
-            function handleOverlayKeyPress(event, overlayIndex) {
-                // Handle keyboard navigation for overlays
-                if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-
-                    // Announce overlay information for screen readers
-                    const overlay = event.currentTarget;
-                    const impact = overlay.getAttribute('data-impact');
-                    const tooltipText = overlay.getAttribute('data-original-title') || overlay.getAttribute('title');
-
-                    if (tooltipText) {
-                        const improvedTooltipText = tooltipText.replaceAll("•", "\u00A0\u00A0•");
-
-                        // Create announcement for screen readers
-                        const announcement = document.createElement('div');
-                        announcement.setAttribute('aria-live', 'polite');
-                        announcement.setAttribute('aria-atomic', 'true');
-                        announcement.textContent = 'Accessibility violation details: ' + improvedTooltipText;
-                        announcement.style.position = 'absolute';
-                        announcement.style.left = '-10000px';
-                        announcement.style.width = '1px';
-                        announcement.style.height = '1px';
-                        announcement.style.overflow = 'hidden';
-
-                        document.body.appendChild(announcement);
-                        setTimeout(() => {
-                            if (document.body.contains(announcement)) {
-                                document.body.removeChild(announcement);
-                            }
-                        }, 1000);
-
-                        // First, remove any existing tooltips from other overlays
-                        const overlayContainer = document.getElementById('screenshot-overlay-container');
-                        if (overlayContainer) {
-                            const allOverlays = overlayContainer.querySelectorAll('.screenshot-overlay');
-                            allOverlays.forEach(otherOverlay => {
-                                if (otherOverlay !== overlay && otherOverlay._customTooltipDiv) {
-                                    removeTooltip(otherOverlay);
-                                }
-                            });
-                        }
-
-                        // Toggle tooltip for this overlay
-                        if (overlay._customTooltipDiv && overlay._customTooltipDiv.parentNode) {
-                            // Tooltip is visible, hide it
-                            removeTooltip(overlay);
-                        } else {
-                            // Show tooltip using the shared function
-                            showCustomTooltip(overlay, tooltipText);
-
-                            // Remove tooltip when overlay loses focus
-                            overlay.addEventListener('blur', function removeTooltipOnBlur() {
-                                removeTooltip(overlay);
-                                overlay.removeEventListener('blur', removeTooltipOnBlur);
-                            });
-                        }
-
-
-
-
-
-
-
-
-                    }
-                }
-
-                // Mobile-specific: Handle swipe-like gestures on focused overlays
-                if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && window.innerWidth <= 768) {
-                    event.preventDefault();
-                    const allOverlays = Array.from(document.querySelectorAll('.screenshot-overlay[tabindex="0"]'));
-                    const currentIndex = allOverlays.indexOf(event.currentTarget);
-                    let nextIndex;
-
-                    if (event.key === 'ArrowRight') {
-                        nextIndex = (currentIndex + 1) % allOverlays.length;
-                    } else {
-                        nextIndex = (currentIndex - 1 + allOverlays.length) % allOverlays.length;
-                    }
-
-                    if (allOverlays[nextIndex]) {
-                        allOverlays[nextIndex].focus();
-                    }
-                }
-            }
-
-
-            // Initialize smooth scrolling
-            smoothScrollToSection();
-        </script>
-    </body>
-    </html>
-    `
+    <script>${reportScript}</script>
+</body>
+</html>
+`
     return fileBody
 }
 
 
+//*******************************************************************************
+// PRIVATE FUNCTIONS
+//*******************************************************************************
 
+/**
+ * Returns the SVG of the donut chart with the distribution of violations by severity.
+ *
+ * @param {Array} impacts - The severity levels included in the analysis, in priority order.
+ * @param {Function} countOf - Returns the number of violations for a severity.
+ * @param {number} total - Total number of violations.
+ * @returns {string} The SVG markup (decorative, the same data is available as text).
+ */
+const getDonutHtml = (impacts, countOf, total) => {
+    // Circle with circumference 100 so the dash lengths are percentages
+    const radius = 15.9155
+    let offset = 0
+    const segments = total === 0 ? '' : impacts.filter((impact) => countOf(impact) > 0).map((impact) => {
+        const percent = (countOf(impact) / total) * 100
+        const segment = `<circle class="donut__seg" data-impact="${impact}" cx="21" cy="21" r="${radius}" style="stroke: var(--sev)" stroke-dasharray="${Math.max(percent - 0.6, 0.1).toFixed(2)} ${(100 - percent + 0.6).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}"></circle>`
+        offset += percent
+        return segment
+    }).join('')
+
+    return `<svg viewBox="0 0 42 42" aria-hidden="true" focusable="false"><circle class="donut__track" cx="21" cy="21" r="${radius}"></circle>${segments}</svg>`
+}
+
+/**
+ * Returns a readable label for the WCAG tags of axe-core (e.g. 'wcag22aa' => 'WCAG 2.2 AA').
+ *
+ * @param {string} tag - The tag of the violation.
+ * @returns {string} The label or an empty string if the tag is not a WCAG version/level tag.
+ */
+const getWcagLabel = (tag) => {
+    const match = /^wcag(2|21|22)(a{1,3})$/.exec(tag)
+    if (!match) {
+        return ''
+    }
+    return `WCAG ${match[1].split('').join('.')} ${match[2].toUpperCase()}`
+}
+
+/**
+ * Obtains the name of the issue from the tooltip text of a violation marker (used as accessible name).
+ *
+ * @param {string} tooltip - The tooltip text of the violation.
+ * @returns {string} The issue, escaped for HTML, or an empty string.
+ */
+const getOverlayIssue = (tooltip = '') => {
+    // The tooltip was serialized as HTML, so the entities need to be restored first
+    const text = tooltip
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&amp;/g, '&')
+    const match = /ISSUE:[\s ]*(.*)/.exec(text)
+    return match ? escapeHTML(match[1].trim()) : ''
+}
 
 /**
  * Returns a formatted expandable content for the failure summary on the Report.
@@ -2482,13 +1155,19 @@ const buildDetailedHtmlReportBody = (reportInfo, options) => {
  */
 const getFailureSummaryExpandableHtml = (summary) => {
     const lines = summary.split('\n').filter(line => line.trim() !== '');
-    
-    return lines.map((line, index) => {
+
+    let html = ''
+    let listOpen = false
+    lines.forEach((line) => {
         if (/^Fix/.test(line)) {
-            return `<p><strong>${escapeHTML(line)}</strong></p>`;
+            html += `${listOpen ? '</ul>' : ''}<p class="fix__heading">${escapeHTML(line)}</p><ul class="fix__list">`
+            listOpen = true
+        } else {
+            html += `${listOpen ? '' : '<ul class="fix__list">'}<li>${escapeHTML(line)}</li>`
+            listOpen = true
         }
-        return `<p>• ${escapeHTML(line)}</p>`;
-    }).join('');
+    })
+    return html + (listOpen ? '</ul>' : '')
 }
 
 export default buildDetailedHtmlReportBody

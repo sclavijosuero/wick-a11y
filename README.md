@@ -1,14 +1,14 @@
 # wick-a11y
 
 **wick-a11y** is a Cypress plugin for configurable accessibility analysis supporting WCAG 2.2 (A–AAA).
-It provides a detailed list of violations in the Cypress log, visual feedback directly in the Cypress runner as well as voice feedback, and generates a comprehensive, severity-based HTML report that includes per-violation details, fix guidance, and a screenshot with interactive elements for each accessibility issue. The plugin uses axe-core and cypress-axe to deliver comprehensive accessibility testing.
+It provides a detailed list of violations in the Cypress log, visual feedback directly in the Cypress runner as well as voice feedback, and generates a comprehensive, severity-based HTML report that includes per-violation details, fix guidance, and a screenshot with interactive elements for each accessibility issue. The plugin uses axe-core directly to deliver comprehensive accessibility testing.
 
 ![wick-a11y Overview](/images/full-overview.gif)
 
 For a detailed guide on setting up and using this plugin to maximize its benefits, please refer to my articles:
   - ["WICK-A11Y Cypress Plugin: Your Unstoppable Ally for Smashing Accessibility Barriers, Cool as John Wick!"](https://dev.to/sebastianclavijo/wick-a11y-cypress-plugin-your-unstoppable-ally-for-smashing-accessibility-barriers-cool-as-john-wick-280a)
   - ["WICK-A11Y "Chapter" 1.2.1 - Voice Support: The Accessibility Cypress Plugin that Talks More Than John Wick in His Movies"](https://dev.to/sebastianclavijo/wick-a11y-v121-voice-the-accessibility-cypress-plugin-that-talks-more-than-john-wick-in-his-movies-8c8)
-  - [WICK-A11Y 1.4.0: Not Everything Needs to Fail a Test!"](https://dev.to/sebastianclavijo/wick-a11y-140-not-everything-needs-to-fail-a-test-1pe5)
+  - ["WICK-A11Y 1.4.0: Not Everything Needs to Fail a Test!"](https://dev.to/sebastianclavijo/wick-a11y-140-not-everything-needs-to-fail-a-test-1pe5)
 
 Or the videos:
   - ["WICK-A11Y ACCESSIBILITY PLUGIN VIDEO TUTORIAL (English)"](https://www.youtube.com/watch?v=WpdrXU-6xzc)
@@ -18,7 +18,7 @@ Or the videos:
 
 ## MAIN FEATURES
 
-- **Comprehensive Accessibility Analysis**: Leverages axe-core® and cypress-axe plugin for thorough accessibility checks. Axe-core® <https://github.com/dequelabs/axe-core> is a trademark of Deque Systems, Inc. <https://www.deque.com/> in the US and other countries.
+- **Comprehensive Accessibility Analysis**: Leverages axe-core® **directly** for thorough accessibility checks. Axe-core® <https://github.com/dequelabs/axe-core> is a trademark of Deque Systems, Inc. <https://www.deque.com/> in the US and other countries.
   
 - **Cypress Command**: Use the custom command `cy.checkAccessibility()` to run checks smoothly.
 
@@ -47,16 +47,19 @@ Or the videos:
   - Two types of reports: **_(NEW in v2.5.0)_**
     - **Detailed** - Stylish card layout with an **enhanced screenshot** view featuring **interactive elements** for each accessibility issue, enabling improved visualization and exploration (the HTML includes embedded JavaScript code). **_(NEW in v2.4.0)_**
     - **Basic** - Compact and minimalistic layout, with screenshots without interactive elements (smaller file size, only HTML5 and CSS3 code). **_(NEW in v2.5.0)_**
+  - **Dark mode**, designed to reduce eye strain and optimize contrast for low-light environments. **_(NEW in v4.0.0)_**.
 
 - **Terminal Reports**: Generates terminal reports in a clear tabular format, including details of each violation and guidance on how to fix them.
 
 - **Voice Support**: Provides audible information for accessibility issues at the suite level, test level, violation type level, and DOM element level, helping users identify issues through voice feedback.
 
-- **Cypress v15+ Support**:  Fully supported in Cypress v15.0.0 or greater **_(NEW in v2.2.0)_**.
+- **Cypress v16.x+ Support**: Fully supported in Cypress v16 **_(NEW in v4.0.0)_**.
 
 > ✔️ **Before launching the accessibility analysis, ensure what you want to analyze is fully rendered on the page.**
 > 
 > ✔️ **The plugin analyzes DOM elements that are visible in the browser viewport as per the axe-core® plugin (it will not include hidden elements).**
+
+> ⚠️ **IMPORTANT: Starting in the new version of `wick-a11y` (v4.0.0), it no longer relies on `cypress-axe`, but instead integrates directly with `axe-core`. This ensures that future major releases of Cypress are no longer dependent on the maintenance of the `cypress-axe plugin.**
 
 ---
 
@@ -66,9 +69,11 @@ Or the videos:
 - [TABLE OF CONTENT](#table-of-content)
 - [INSTALATION](#instalation)
 - [COMPATIBILITY](#compatibility)
-  - [Cypress v15+](#cypress-v15)
+  - [Cypress v16+](#cypress-v16)
+  - [Cypress v15.10.0+ (below v16)](#cypress-v151000-below-v16)
   - [Cypress v14](#cypress-v14)
   - [Cypress v12 and v13](#cypress-v12-and-v13)
+- [MIGRATION FROM v3 TO v4](#migration-from-v3-to-v4)
 - [CONFIGURATION](#configuration)
 - [API REFERENCE](#api-reference)
   - [`cy.checkAccessibility(context, options)`](#cycheckaccessibilitycontext-options)
@@ -102,37 +107,104 @@ Or the videos:
 
 ## INSTALATION
 
-```sh
-npm install wick-a11y --save-dev
-```
+`wick-a11y` declares `cypress` (`>=16.0.0`) as a **peer dependency**: it is a plugin for the Cypress installation that is already in your project, so it does not install its own copy of Cypress. Install it in two steps:
+
+1. Make sure your project has Cypress v16 or later (see [COMPATIBILITY](#compatibility) for the required Node.js versions). If it is not installed yet:
+
+   ```sh
+   npm install cypress --save-dev
+   ```
+
+2. Install wick-a11y:
+
+   ```sh
+   npm install wick-a11y --save-dev
+   ```
+
+If Cypress is missing, npm 7 or later also installs it automatically to satisfy the peer dependency, but it is recommended to add it explicitly to your own `package.json` so you control its version. If your project uses an older Cypress version, npm reports a peer dependency conflict; in that case install the wick-a11y version listed for your Cypress version in [COMPATIBILITY](#compatibility) (for example `npm install wick-a11y@3 --save-dev` for Cypress v15.10+ below v16).
+
+`wick-a11y` includes `axe-core` as a runtime dependency and integrates the required Cypress commands directly. No separate `cypress-axe` installation is required.
 
 
 ## COMPATIBILITY 
 
-### Cypress v15.10.0+
+### Cypress v16+
 
-- Use wick-a11y *v*3.0.0 or greater
+- Use wick-a11y *v*4.0.0 or greater
 - Use of `cy.env` and `Cypress.expose` (https://docs.cypress.io/app/references/migration-guide#Migrating-away-from-Cypressenv)
+- Cypress v16 requires Node.js 22, 24, or 26 and later. Node.js 20 and 25 are not supported by Cypress v16.
+- This project is tested with Node.js 24, Cypress 16.5.x, and axe-core 4.14.x.
+
+For the v3-to-v4 upgrade steps—including how to handle an existing `cypress-axe` dependency—see [Migration from v3 to v4](#migration-from-v3-to-v4). The required `injectAxe`, `configureAxe`, and `checkA11y` commands are provided by wick-a11y and are backed directly by `axe-core`.
+
+> **Developing wick-a11y itself** (not needed to use the plugin): the repository's linting uses ESLint 10, which requires Node.js 20.19.0+, 22.13.0+, or 24+ and flat configuration (`eslint.config.mjs`); legacy `.eslintrc` configuration is not supported. Combined with Cypress v16, the development toolchain requires Node.js 22.13.0+ on the Cypress-supported release lines.
+
+### Cypress v15.10.0+ (below v16)
+
+- Use wick-a11y *v*3.0.0 or greater (Cypress v16 requires wick-a11y *v*4.0.0 or greater)
+- Use of `cy.env` and `Cypress.expose` (https://docs.cypress.io/app/references/migration-guide#Migrating-away-from-Cypressenv)
+- Cypress v15 requires Node.js 20.1.0+, 22, or 24 and later (Node.js 25 is supported), which is different from the Node.js versions supported by Cypress v16.
 
 ### Cypress v15.0.0 - v15.9.0
 
-- Use wick-a11y *v*2.2.0 or greater
-- Relies on cypress-axe (≥ 1.7.0) and axe-core® for accessibility analysis.
+- Use wick-a11y *v*2.2.0 through *v*2.5.0. Versions *v*3.0.0 and later require Cypress *v*15.10.0 or greater.
+- Uses axe-core® directly for accessibility analysis.
 
 ### Cypress v14
 
-- Use wick-a11y *v*2.0.0
-- Relies on cypress-axe (≥ 1.5.0) and axe-core® for accessibility analysis.
+- Use wick-a11y *v*2.0.0 through *v*2.1.0. Version *v*2.2.0 and later are not compatible with Cypress *v*14.
 -  ⚠️ **Not officially tested** with Cypress *v*14.0.0 to *v*14.0.2 (but should work).
 
 
 ### Cypress v12 and v13
 
 - Use  wick-a11y *v*1.4.0 or earlier
-- Relies on cypress-axe (≥ 1.5.0) and axe-core® for accessibility analysis.
+- Uses axe-core® directly for accessibility analysis.
 - If you want to install wick-a11y *v*1.4.0 or earlier in a Cypress 14.0.3 project you will need to use the `--force` option:
    ```sh
    npm install wick-a11y --save-dev --force
+   ```
+
+## MIGRATION FROM v3 TO v4
+
+**wick-a11y v4** removes its `cypress-axe` peer dependency, includes `axe-core` directly, and registers the `injectAxe`, `configureAxe`, and `checkA11y` Cypress commands itself. The `cy.checkAccessibility()` command and the `accessibility-tasks` setup remain available without any change.
+
+However the **wick-a11y v4** API is backward-compatible with the previous version, so no changes are required in your **test code**.
+
+1. Make sure your project uses Cypress v16 or later (wick-a11y v4 declares it as a peer dependency), then upgrade wick-a11y:
+
+   ```sh
+   npm install --save-dev cypress@^16 wick-a11y@^4
+   ```
+
+2. In your Cypress support file, keep `import 'wick-a11y';`. If `cypress-axe` was installed and imported only to support wick-a11y, remove its import and dependency:
+
+   ```sh
+   npm uninstall cypress-axe
+   ```
+
+   If your tests also use `cypress-axe` independently, do not remove it blindly. Both packages register commands with the same names (`injectAxe`, `configureAxe`, and `checkA11y`); do not import both command providers in the same Cypress setup. Use wick-a11y's registered commands with v4, or keep the separate provider in a setup that does not also register wick-a11y.
+
+3. Keep the existing `addAccessibilityTasks(on)` setup in `cypress.config.js`; v4 still uses it to register the plugin's Cypress tasks.
+
+4. Review TypeScript callers and custom styles:
+   - The v4 declarations use axe-core's `ElementContext` and `RunOptions` types. An omitted context is valid; when passing options as the second argument, use `undefined` as the first argument with `strictNullChecks` enabled. `null` is not part of axe-core's declared context type.
+   - `includedImpacts` and `onlyWarnImpacts` accept only `'critical'`, `'serious'`, `'moderate'`, and `'minor'`; `null` is excluded from axe-core's impact type.
+   - Each `impactStyling` entry must provide an `icon`; `style` is optional in v4. Add an icon to entries that previously supplied only a style.
+   - `generateReport` is declared as `boolean | 'false' | 'none' | 'basic' | 'detailed'`. Prefer booleans or these declared strings in TypeScript. The runtime also normalizes the string `'true'` to the detailed report, but that string is not currently included in the TypeScript declaration.
+   - `cy.checkAccessibility()` is declared to return `Cypress.Chainable<void>`. `cy.checkA11y()` also returns a Cypress chainable; the `violationCallback`, when provided, receives axe-core results.
+
+   For example, this call is compatible with the v4 declarations, including strict null checks:
+
+   ```typescript
+   cy.checkAccessibility(undefined, {
+     generateReport: 'none',
+     includedImpacts: ['critical', 'serious'],
+     impactStyling: {
+       serious: { icon: '🟠', style: 'stroke: #FFA66A; stroke-width: 7;' }
+     },
+     runOnly: ['wcag2a', 'wcag2aa']
+   });
    ```
 
 
@@ -163,6 +235,12 @@ module.exports = defineConfig({
 ```javascript
 import 'wick-a11y';
 ```
+
+The package provides the following axe-core commands directly, so importing `cypress-axe` separately is not necessary:
+
+- `cy.injectAxe()` – injects axe-core into the current document.
+- `cy.configureAxe(configuration)` – configures axe-core for the current document.
+- `cy.checkA11y(context, options, violationCallback, skipFailures)` – runs an axe-core check.
 
 3. 👉 Accessibility HTML reports will be generated in the folder **`cypress/accessibility`** by default. This folder can be changed by including the configuration parameter **`accessibilityFolder`** in **`cypress.config.js`**.
 
@@ -244,10 +322,10 @@ Option B: Set it as an exposed Cypress env var in two different ways:
 
 ### cy.checkAccessibility(context, options)
 
-Cypress custom command to check the accessibility of a given context using axe-core®. Only considers DOM elements that are visible on the screen. For details on parameters and options, refer to [Axe-core® Documentation](https://www.deque.com/axe/core-documentation/api-documentation/), [Axe-core® GitHub](https://github.com/dequelabs/axe-core), and [cypress-axe NPM](https://www.npmjs.com/package/cypress-axe).
+Cypress custom command to check the accessibility of a given context using axe-core®. Only considers DOM elements that are visible on the screen. For details on parameters and options, refer to [Axe-core® Documentation](https://www.deque.com/axe/core-documentation/api-documentation/) and [Axe-core® GitHub](https://github.com/dequelabs/axe-core).
 
-- **`context`**: (optional) Defines the scope of the analysis. Can be a CSS Selector, a DOM Element, or an Object.
-  When **context** is an Object, it could have the properties:
+- **`context`**: (optional) Defines the scope of the analysis using axe-core's `ElementContext` type. It can be a selector, DOM node, selector list, `NodeList`, or an object with `include` and/or `exclude` selectors. Frame and shadow-DOM selectors use axe-core's selector forms; see the linked axe-core documentation for details.
+  For example, an object can select content to include and/or exclude:
   
   - **`exclude`**: (optional) *From axe-core®* - Elements that should not be tested. Format: CSS Selector or Array of CSS selectors.
   
@@ -259,10 +337,6 @@ Cypress custom command to check the accessibility of a given context using axe-c
   
     E.g. `'[data-cy="header"]'`
    
-  - **`fromFrames`**: (optional) *From axe-core®* - An object with a fromFrames property to specify frames that should be tested.
-   
-  - **`fromShadowDom`**: (optional) *From axe-core®* - An object with a fromShadowDom property to specify shadow DOM elements that should be tested.
-   
 - **`options`**: (optional) Object with options to configure the accessibility check.
   
   - **`generateReport`**: (optional) *From WICK-A11Y* - Generate a html report with the accessibility violations.
@@ -270,11 +344,13 @@ Cypress custom command to check the accessibility of a given context using axe-c
     Options:
       - `true` or `'detailed'`: Default option. Generate a detailed html report with Cards design.
       - `'basic'`: Generate a basic html report (also smaller file size).
-      - `false` or `'none'`: Do not generate html report of violations
+      - `false`, `'false'`, or `'none'`: Do not generate html report of violations.
+
+    The v4 TypeScript declaration accepts `boolean | 'false' | 'none' | 'basic' | 'detailed'`. At runtime, the string `'true'` is also normalized to `'detailed'`, but it is not included in the declared type; prefer `true` in TypeScript.
 
     **⚠️ IMPORTANT**: If the `checkAccessibility()` command includes the **`generateReport` option**, it will override the value of the **`generateReport` environment variable**.
 
-  - **`includedImpacts`**: (optional) *From CYPRESS-AXE* - List of impact levels to include in the accessibility analysis that would make the analysis to fail. Map to impact levels in violations, where possible impact level values are "critical", "serious", "moderate", or "minor".
+  - **`includedImpacts`**: (optional) *From wick-a11y* - Impact levels that fail the test. The v4 TypeScript declaration accepts only `'critical'`, `'serious'`, `'moderate'`, and `'minor'` (axe-core's nullable impact type is narrowed to exclude `null`).
   
     Default: `['critical', 'serious']`.
 
@@ -282,7 +358,7 @@ Cypress custom command to check the accessibility of a given context using axe-c
       - `{ includedImpacts: ['critical', 'serious'] }` - Analysis will fail with critical or serious violations. No other severities will be considered.
       - `{ includedImpacts: ['critical', 'serious', 'moderate', 'minor'] }` - Analysis will fail with critical, serious, moderate or minor violations.
 
-  - **`onlyWarnImpacts`**: (optional) *From WICK-A11Y* - List of impact levels to include in the accessibility analysis that will provide a warning, but not to fail. Map to impact levels in violations, where possible impact level values are "critical", "serious", "moderate", or "minor".
+  - **`onlyWarnImpacts`**: (optional) *From WICK-A11Y* - Impact levels that produce a warning without failing the test. The v4 TypeScript declaration accepts only `'critical'`, `'serious'`, `'moderate'`, and `'minor'`.
   
     Default: `[]`.
 
@@ -294,7 +370,7 @@ Cypress custom command to check the accessibility of a given context using axe-c
 
   - **`impactStyling`**: (optional) *From WICK-A11Y* - An object with an entry for each impact level you would like to override the plugin defaults ('critical', 'serious', 'moderate', 'minor').
   
-    Each impact level entry may have two properties: 'icon', which specifies the icon to use for that type of violation in the Cypress runner, and 'style', which specifies the CSS style to apply to the HTML element bounding box showing the violation on the page.
+    Each impact level entry must provide an `icon` for the Cypress runner; its `style` is optional and specifies the CSS style for the highlighted element. This matches the v4 TypeScript declaration (`icon` required, `style` optional).
     The styles passed in this option will override the default ones used by the plugin.
   
     Default styles:
@@ -308,11 +384,11 @@ Cypress custom command to check the accessibility of a given context using axe-c
      }
      ```
    
-  - **`retries`**: (optional) *From CYPRESS-AXE* - Number of times to retry the check if there are initial findings.
+  - **`retries`**: (optional) *From wick-a11y* - Number of times to retry the check if there are initial findings.
   
     Default: `0`.
    
-  - **`interval`**: (optional) *From CYPRESS-AXE* - Number of milliseconds to wait between retries.
+  - **`interval`**: (optional) *From wick-a11y* - Number of milliseconds to wait between retries.
   
     Default: `1000`.
    
@@ -380,7 +456,7 @@ Cypress custom command to check the accessibility of a given context using axe-c
 Example: Disable report, include only critical, serious, and moderate violations, and apply only the standards WCAG 2.0A, WCAG 2.0AA, and Best Practices.
 
 ```javascript
-cy.checkAccessibility(null, {
+cy.checkAccessibility(undefined, {
   generateReport: false,
   includedImpacts: ['critical', 'serious', 'moderate'],
   runOnly: ['wcag2a', 'wcag2aa', 'best-practice']
@@ -393,11 +469,11 @@ Example: Use custom styles for accessibility violations with serious, moderate, 
 const customImpactStyling = {
   serious:  { icon: '🟢', style: 'fill: #42C600; fill-opacity: 0; stroke: #42C600; stroke-width: 7;' },
   moderate: { icon: '🟣', style: 'fill: #886DE7; fill-opacity: 0.3; stroke: #886DE7; stroke-width: 6; stroke-dasharray: 5,3;' },
-  minor:    { style: 'fill: #4598FF; fill-opacity: 0; stroke: #4598FF; stroke-width: 14; ' },
+  minor:    { icon: '🔵', style: 'fill: #4598FF; fill-opacity: 0; stroke: #4598FF; stroke-width: 14; ' },
   fixme:    { icon: '🪓' }
  }
 
-  cy.checkAccessibility(null, { impactStyling: customImpactStyling, includedImpacts: ['critical', 'serious', 'moderate', 'minor'] })
+  cy.checkAccessibility(undefined, { impactStyling: customImpactStyling, includedImpacts: ['critical', 'serious', 'moderate', 'minor'] })
 ```
 
 
@@ -442,33 +518,33 @@ describe('Accessibility Tests', { tags: ['@accessibility'] }, () => {
   });
 
   it('All severity levels make test to fail', { defaultCommandTimeout: 15000 }, () => {
-    cy.checkAccessibility(null, { includedImpacts: ['critical', 'serious', 'moderate', 'minor'] });
+    cy.checkAccessibility(undefined, { includedImpacts: ['critical', 'serious', 'moderate', 'minor'] });
   });
 
   it('Severities "critical" and "serious" fail test and severities "moderate" and "minor" provide warnings', { defaultCommandTimeout: 15000 }, () => {
-    cy.checkAccessibility(null, { includedImpacts: ['critical', 'serious'] , onlyWarnImpacts: ['moderate', 'minor'] });
+    cy.checkAccessibility(undefined, { includedImpacts: ['critical', 'serious'] , onlyWarnImpacts: ['moderate', 'minor'] });
   });
 
   it('All severity levels provide warnings (test not to fail)', { defaultCommandTimeout: 15000 }, () => {
-    cy.checkAccessibility(null, { includedImpacts: [], onlyWarnImpacts: ['critical', 'serious', 'moderate', 'minor'] });
+    cy.checkAccessibility(undefined, { includedImpacts: [], onlyWarnImpacts: ['critical', 'serious', 'moderate', 'minor'] });
   });
 
   it('Disable rules "contrast" and "valid-lang"', { defaultCommandTimeout: 15000 }, () => {
-    cy.checkAccessibility(null, { rules: { 'color-contrast': { enabled: false }, 'valid-lang': { enabled: false } } });
+    cy.checkAccessibility(undefined, { rules: { 'color-contrast': { enabled: false }, 'valid-lang': { enabled: false } } });
   });
 
   it('Disable report generation', { defaultCommandTimeout: 15000 }, () => {
     // Also generateReport: false
-    cy.checkAccessibility(null, { generateReport: 'none', includedImpacts: ['critical', 'serious', 'moderate', 'minor'] });
+    cy.checkAccessibility(undefined, { generateReport: 'none', includedImpacts: ['critical', 'serious', 'moderate', 'minor'] });
   });
 
   it('Basic report generation', { defaultCommandTimeout: 15000 }, () => {
-    cy.checkAccessibility(null, { generateReport: 'basic', includedImpacts: ['critical', 'serious', 'moderate', 'minor'] });
+    cy.checkAccessibility(undefined, { generateReport: 'basic', includedImpacts: ['critical', 'serious', 'moderate', 'minor'] });
   });
 
   it('Detailed report generation', { defaultCommandTimeout: 15000 }, () => {
     // Default is 'detailed' report, so it can be omited generateReport option
-    cy.checkAccessibility(null, { generateReport: 'detailed', includedImpacts: ['critical', 'serious', 'moderate', 'minor'] });
+    cy.checkAccessibility(undefined, { generateReport: 'detailed', includedImpacts: ['critical', 'serious', 'moderate', 'minor'] });
   });
 
   it('Provide context as CSS selector and only best-practice', { defaultCommandTimeout: 15000 }, () => {
@@ -477,7 +553,10 @@ describe('Accessibility Tests', { tags: ['@accessibility'] }, () => {
 
   it('Provide context as HTML Element and all levels of severity', { defaultCommandTimeout: 15000 }, () => {
     cy.document().then((doc) => {
-      cy.checkAccessibility(doc.getElementById('my-navigation'), { includedImpacts: ['critical', 'serious', 'moderate', 'minor'] });
+      const navigation = doc.getElementById('my-navigation');
+      if (navigation) {
+        cy.checkAccessibility(navigation, { includedImpacts: ['critical', 'serious', 'moderate', 'minor'] });
+      }
     });
   });
 
@@ -500,7 +579,7 @@ describe('Accessibility Tests', { tags: ['@accessibility'] }, () => {
         fixme:    { icon: '🪓' }
     }
 
-    cy.checkAccessibility(null, { impactStyling: customImpactStyling, includedImpacts: ['critical', 'serious', 'moderate', 'minor'] })
+    cy.checkAccessibility(undefined, { impactStyling: customImpactStyling, includedImpacts: ['critical', 'serious', 'moderate', 'minor'] })
   });
 });
 ```
@@ -512,7 +591,7 @@ All the accessibility violations are shown in the Cypress log, ordered by severi
 
 Styles by default: Critical 🟥, Serious 🟧, Moderate 🟨, Minor 🟦
 
-If there are any violations for the selected rules used in the analysis, the test will fail.
+Violations in `includedImpacts` fail the test. Violations in `onlyWarnImpacts` are reported as warnings and do not fail it; when an impact appears in both lists, `includedImpacts` takes precedence.
 
 ![Runner Results](/images/runner-results.png)
 
@@ -697,7 +776,7 @@ There are two type of reports:
 
 You can also skip generating HTML accessibility reports (even when accessibility issues are detected) by setting the Cypress environment variable `generateReport` to `none` or `false`.
 
-Alternatively, you can pass the `generateReport` option with the value `'none'` or `false` directly to the `checkAccessibility()` command.
+Alternatively, you can pass the `generateReport` option with the value `'none'`, `'false'`, or `false` directly to the `checkAccessibility()` command.
 
 When both are provided, **the command option takes precedence** over the environment variable.
 
@@ -705,7 +784,7 @@ E.g.
 
 ```javascript
   it('Disable report for default analysis', { defaultCommandTimeout: 15000 }, () => {
-    cy.checkAccessibility(null, { generateReport: 'none'});
+    cy.checkAccessibility(undefined, { generateReport: 'none'});
   });
 ```
 
@@ -751,7 +830,7 @@ It provides the same essential data -violation summaries, issue details, and fix
 
 Ideal for CI/CD pipelines or environments where interactivity is not required.
 
-**_HTML Report Basic Desktop_**
+**_HTML Report Basic Desktop (in dark mode)_**
 
 ![HTML Report Basic Desktop](/images/html-report-basic.png)
 
@@ -798,6 +877,21 @@ Thank you for your support!
 
 
 ## CHANGELOG
+
+
+### v4.0.0
+
+- Removed the `cypress-axe` peer dependency, added `axe-core` as a runtime dependency, and integrated the `injectAxe`, `configureAxe`, and `checkA11y` commands directly (contribution by [Markus Waldow](https://github.com/mwaldownetgo "Markus Waldow")).
+- Updated TypeScript declarations to use axe-core's context and run-option types, narrowed impact arrays to non-null axe impact values, made custom style icons required while allowing optional styles, and declared Cypress chainable return types (contribution by [Markus Waldow](https://github.com/mwaldownetgo "Markus Waldow")).
+- Declared `cypress` (`>=16.0.0`) as a **peer dependency** of the package. wick-a11y is a plugin that runs inside the project's own Cypress installation, so it must use that single copy instead of installing another one (which a regular dependency would do), and it makes the minimum supported Cypress version explicit, with an npm warning for projects on older versions. A `devDependency` is not suitable for this because npm does not install or check dev dependencies when users install the package. Cypress also remains a `devDependency` of this repository, only so the repository can run its own tests.
+- Switched the `axe-core`, `cypress`, ESLint and related tooling version specifiers to caret ranges (for example `^4.14.1` for `axe-core`) so new compatible releases are picked up, and added the missing flat ESLint configuration (`eslint.config.mjs`).
+- Redesigned the **basic** and **detailed** HTML reports:
+  - Light, dark and system color themes with a theme switch in the report. The choice is remembered in the browser, and text/background pairs in the dark theme meet WCAG AAA contrast (7:1).
+  - Accessibility improvements in the reports themselves: skip link, current-section navigation marking, and forced-colors (high contrast) mode support.
+  - Print styles that use the light theme and hide the interactive controls.
+- When a check finds **no violations**, no report is generated (for any `generateReport` setting). Only the summary totals (all zero) are logged to the Cypress log and the terminal.
+- API is backward-compatible with the previous version (no changes required in your test code).
+- This is a major release because removing the dependency changes the package integration requirements.
 
 
 ### v3.0.2
@@ -919,15 +1013,23 @@ Thank you for your support!
 
 - [**digitala11y.com** — Open Source Accessibility Testing Tools Roundup](https://www.digitala11y.com/open-source-accessibility-tools/ "digitala11y.com — Open Source Accessibility Testing Tools Roundup")
 
+***
+
+- [**Vitaly Skadorva**](https://www.linkedin.com/in/vitalyskadorva/ "Vitaly Skadorva") — Book (Chapter 9): [Ultimate Web Automation Testing with Cypress (Second Edition): Master End-to-End, Component, API, Accessibility, Visual, AI-Assisted Testing, CI/CD, and Cypress Cloud](https://www.amazon.com/s?k=9788169646925&i=stripbooks&linkCode=qs "Ultimate Web Automation Testing with Cypress (Second Edition): Master End-to-End, Component, API, Accessibility, Visual, AI-Assisted Testing, CI/CD, and Cypress Cloud")
+
+***
+
 - [**Joan Esquivel Montero**](https://www.linkedin.com/in/joanesquivel/ "Joan Esquivel Montero") — Video: [Cypress Accessibility Testing powered by WICK-A11Y](https://www.youtube.com/watch?v=LVxyJMW6EJw "Cypress Accessibility Testing powered by WICK-A11Y"), and [Spanish version](https://www.youtube.com/watch?v=96Sz2QCXE7I "Spanish version")
 
 - [**Ioan Solderea**](https://www.linkedin.com/in/%F0%9F%95%B5ioan-s-b0928516/ "Ioan Solderea") — Video: [European Accessibility Act 2025: Compliance Deadline Nears – How Cypress.io Can Save Your Business](https://www.youtube.com/watch?v=joP3TNdLjF8 "European Accessibility Act 2025: Compliance Deadline Nears – How Cypress.io Can Save Your Business")
 
+- [**Gleb Bahmutov**](https://www.linkedin.com/in/bahmutov/ "Gleb Bahmutov") — Video: [Check Page Accessibility Using wick-a11y Plugin](https://www.youtube.com/watch?v=G1tpXv0hv0s "Check Page Accessibility Using wick-a11y Plugin")
+
 - [**Ioan Solderea**](https://www.linkedin.com/in/%F0%9F%95%B5ioan-s-b0928516/ "Ioan Solderea") — Video: [Wick A11y – Cypress Plugin for Automated Accessibility Checks](https://www.youtube.com/watch?v=joP3TNdLjF8 "Wick A11y – Cypress Plugin for Automated Accessibility Checks")
 
-- [**Gleb Bahmutov**](https://www.linkedin.com/in/bahmutov/ "Gleb Bahmutov") — Cypress Tips Newsletter: [Sept 2024 - WICK-A11Y plugin with voice support](https://cypresstips.substack.com/i/149058474/wick-ay-plugin-with-voice-support "Sept 2024 - WICK-A11Y plugin with voice support"), and [Dec 2024 - Sebastian Clavijo's WICK-A11Y](https://cypresstips.substack.com/i/153579922/sebastian-clavijo-suero "[Dec 2024 - Sebastian Clavijo's WICK-A11Y") 
+***
 
-- [**Gleb Bahmutov**](https://www.linkedin.com/in/bahmutov/ "Gleb Bahmutov") — Video: [Check Page Accessibility Using wick-a11y Plugin](https://www.youtube.com/watch?v=G1tpXv0hv0s "Check Page Accessibility Using wick-a11y Plugin")
+- [**Gleb Bahmutov**](https://www.linkedin.com/in/bahmutov/ "Gleb Bahmutov") — Cypress Tips Newsletter: [Sept 2024 - WICK-A11Y plugin with voice support](https://cypresstips.substack.com/i/149058474/wick-ay-plugin-with-voice-support "Sept 2024 - WICK-A11Y plugin with voice support"), and [Dec 2024 - Sebastian Clavijo's WICK-A11Y](https://cypresstips.substack.com/i/153579922/sebastian-clavijo-suero "[Dec 2024 - Sebastian Clavijo's WICK-A11Y") 
 
 - [**Dawid Dylowicz**](https://www.linkedin.com/in/dawid-dylowicz/ "Dawid Dylowicz") — Newsletter: [Software Testing Weekly Issue 235](https://softwaretestingweekly.com/issues/235 "Software Testing Weekly Issue 235 ")
 
@@ -935,5 +1037,6 @@ Thank you for your support!
 
 - [**James Wadley**](https://www.linkedin.com/in/w4dd325/ "James Wadley") — Blog: [Let's talk about wick-a11y…](https://dev.to/w4dd325/lets-talk-about-wick-a11y-1afa "Let's talk about wick-a11y…")
 
-- and many more...
+- [**Vitaly Skadorva**](https://www.linkedin.com/in/vitalyskadorva/ "Vitaly Skadorva") — Blog: [Accessible web testing with Cypress and wick-a11y](https://dev.to/vitalyskadorva/accessible-web-testing-with-cypress-and-wick-a11y-2ppb "Accessible web testing with Cypress and wick-a11y")
 
+- and [**many more...**](https://sclavijosuero.github.io/#plugin-feature-wick-a11y "many more...")

@@ -29,6 +29,10 @@ let reportIdGlobal = ''
  */
 export const recordReportViolations = (reportInfo) => {
 
+    if (reportInfo.accessibilityOptions.generateReport === 'none'
+        || reportInfo.accessibilityOptions.generateReport === false
+        || reportInfo.accessibilityOptions.generateReport === 'false') return
+
     cy.url({ log: false }).then(url => {
         const day = new Date()
         const reportGeneratedOn = day.toString()
@@ -148,12 +152,11 @@ const takeScreenshotsViolations = (reportId, reportFolder) => {
     // reportId - E.g. 'Accessibility Report --- accessibility-tests-samples.js --- Test Sample Page Accessibility (6-23-2024 3_13_03 PM)'
     // reportFolder - E.g. 'cypress/accessibility/Accessibility Report --- accessibility-tests-samples.js --- Test Sample Page Accessibility (6-23-2024 3_13_03 PM)'
 
-    const attempt = Cypress.currentRetry
-    const attemptSuffix = attempt > 0 ? ` (attempt ${attempt + 1})` : ''
-
+    // The report folder already carries the "(attempt N)" suffix (via reportId), so the image name does not repeat it.
+    // Keeping the file name short matters on Windows: browsers can't open file:// paths over MAX_PATH (260 chars),
+    // and an extra suffix here was enough to push retry attempts over the limit (ERR_FILE_NOT_FOUND).
     const issuesFileNameOrigin = `${reportId} Accessibility Issues Image`
-    const issuesFileNameTarget = `Accessibility Issues Image`
-    const targetFileName = `${issuesFileNameTarget}${attemptSuffix}.png`
+    const targetFileName = `Accessibility Issues Image.png`
     const targetFilePath = `${reportFolder}/${targetFileName}`
     let originFilePath = ''
 

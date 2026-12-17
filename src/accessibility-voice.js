@@ -16,6 +16,23 @@ export const getEnableAccessibilityVoice = () => {
     return enableAccessibilityVoice
 }
 
+/**
+ * @public
+ * Returns the document that contains the Cypress Command Log (reporter).
+ *
+ * Since Cypress 16 the Command Log is rendered inside a same-origin iframe (`#reporter-frame`) of the runner,
+ * instead of directly in the runner document (`window.top.document`) as in previous Cypress versions.
+ * Falls back to the runner document when the reporter iframe does not exist.
+ *
+ * @returns {Document} The document that contains the Cypress Command Log.
+ */
+export const getReporterDocument = () => {
+    const runnerDocument = window.top?.document
+    const reporterFrame = runnerDocument?.getElementById('reporter-frame')
+
+    return reporterFrame?.contentDocument || runnerDocument
+}
+
 
 //*******************************************************************************
 // PUBLIC FUNCTIONS FOR ACCESSIBILITY VIOLATIONS VOICE MESSAGES
@@ -51,7 +68,7 @@ export const createEventClickAutPanel = () => {
  * @returns {void}
  */
 export const captureEventsForCollapsibleElements = (specResults) => {
-    Cypress.$('main .collapsible-header', window.top?.document).each((index, collapsible) => {
+    Cypress.$('.reporter .collapsible-header', getReporterDocument()).each((index, collapsible) => {
 
         // Get the original click handler
         const originalClickHandler = collapsible.onclick
@@ -105,7 +122,7 @@ export const captureEventsForCollapsibleElements = (specResults) => {
                 }, 250); // Give some time to the UI component to create and render the childern elements (childern contexts and tests)
             } else {
                 // Action of colapse (before colapsing, it  is true, and at this point is not fully ecollapsed yet)
-                const doc = window.top?.document
+                const doc = getReporterDocument()
 
                 // Cancel any previous voice message
                 cancelVoice()
@@ -301,7 +318,7 @@ export const readTooltipViolation = (text) => {
  */
 export const removeVoiceControls = () => {
     // Delete spec summary voice buttons for the previous run
-    Cypress.$('.spec-summary-voice-control', window.top?.document).remove()
+    Cypress.$('.spec-summary-voice-control', getReporterDocument()).remove()
 }
 
 /**
@@ -319,14 +336,21 @@ export const createVoiceCssStyles = () => {
         .voice-button {
             margin-left: 12px;
         }
+
+        /* Keep the test voice buttons on the same line as the other test controls (Cypress 16 gives them a fixed width) */
+        .runnable-controls:has(.voice-button) {
+            display: flex;
+            align-items: center;
+            width: auto;
+        }
         
         .voice-hidden {
             display: none !important;
         }
     `
 
-    // Append the styles to the document head only once
-    const $head = Cypress.$(window.top?.document.head)
+    // Append the styles to the head of the Command Log document only once
+    const $head = Cypress.$(getReporterDocument()?.head)
     const hasVoiceStyles = $head.find("#voiceStyles");
     if (!hasVoiceStyles.length) {
         const $voiceStyles = Cypress.$(`<style id="voiceStyles">${styles}</style>`)
@@ -452,7 +476,7 @@ const createVoiceControlsForTest = (testResults, skipVoiceForTestHeader = false,
  * @returns {jQuery} The jQuery object representing the found element.
  */
 const findSpecElement = () => {
-    return Cypress.$('.runnable-header .duration', window.top?.document)
+    return Cypress.$('.runnable-header .duration', getReporterDocument())
 }
 
 /**
@@ -463,7 +487,7 @@ const findSpecElement = () => {
  */
 const findTestElement = (testTitle) => {
     // Returns a jquery object for an element of type test that has a class '.runnable-title' (the immediate sibilings are '.runnable-controls')
-    return Cypress.$(`.test.runnable .runnable-title span:contains("${testTitle}")`, window.top?.document).filter((index, elem) => {
+    return Cypress.$(`.test.runnable .runnable-title span:contains("${testTitle}")`, getReporterDocument()).filter((index, elem) => {
         // Test title name must exact match
         return Cypress.$(elem).text() === testTitle ? true : false;
     }).parent()
@@ -555,7 +579,7 @@ const createVoiceButtons = ($element, controlsSelector, testSummaryVoice) => {
  * Cancels any previous voice message and resets the voice controls.
  */
 const cancelAndResetAllVoiceControls = () => {
-    const doc = window.top?.document
+    const doc = getReporterDocument()
 
     // Cancel any previous voice message
     cancelVoice()
@@ -575,7 +599,7 @@ const cancelAndResetAllVoiceControls = () => {
  * @param {Document} doc - The document object.
  */
 const setGroupVoiceControls = (voiceGroupId, enabledSelector) => {
-    const doc = window.top?.document
+    const doc = getReporterDocument()
 
     const $voiceGroup = Cypress.$(`[data-voice-group="${voiceGroupId}"]`, doc)
 
